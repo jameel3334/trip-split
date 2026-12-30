@@ -36,7 +36,7 @@ dialog::backdrop{background:#0008}
 dialog form{padding:12px 20px calc(24px + env(safe-area-inset-bottom))}
 .head{display:flex;justify-content:space-between;align-items:center}.head h2{margin:0}
 label,legend{display:block;font-weight:600;font-size:15px;margin:14px 0 6px;padding:0}
-fieldset{border:0;padding:0;margin:0}
+fieldset{border:0;padding:0;margin:14px 0 0}
 input:not([type=radio],[type=checkbox],[type=file]),select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--fill);padding:8px 12px;font-size:17px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px}
 #amount{font-size:28px;font-weight:700;min-height:60px}.two select{min-height:60px!important}

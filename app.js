@@ -169,11 +169,27 @@ function paySheet(it) {
   f.querySelector('#del').onclick = () => { sheet.close(); removeItem(it); };
 }
 
+// Past expenses this person could be added to: equal splits they aren't on yet. Exact amounts were agreed by hand, so leave those.
+function pastFor(id, which) {
+  const others = data.people.filter(x => x.id !== id);
+  return data.items.filter(i => i.kind !== 'pay' && !i.split && !i.among.includes(id) && (which === 'all' || which === 'everyone' && others.every(x => i.among.includes(x.id))));
+}
+function addToPast(id, who, which) {
+  const old = pastFor(id, which);
+  if (!old.length) return;
+  for (const i of old) putItem(i.id, { ...clean(i), among: [...i.among, id] });
+  toast(`${who} now shares ${old.length} past expense${old.length > 1 ? 's' : ''}`, 'Undo', () => { for (const i of old) putItem(i.id, clean(i)); });
+}
+
 function personSheet(p, done) {
+  const past = pastFor(p?.id, 'all').length, exact = data.items.filter(i => i.split && !(p?.id in i.split)).length;
+  // Only someone adding a friend starts on "all", so nobody changes old expenses just by joining or by fixing a name.
+  const start = p || done ? 'none' : 'all';
   const used = p && data.items.some(i => i.payer === p.id || p.id in shares(i));
   const f = openSheet(p ? 'Edit person' : 'Add a friend', `
     <label for="pname">Name</label><input id="pname" maxlength="40" autocomplete="off" value="${esc(p?.name)}">
     <label for="pcur">Their currency</label><select id="pcur">${curNames(p?.cur || 'USD')}</select>
+    ${past ? `<fieldset><legend>Add to past expenses?</legend><div class="chips">${[['all', 'All of them'], ['everyone', 'Ones everyone shared'], ['none', 'No, only new ones']].map(([v, l]) => `<label><input type="radio" name="past" value="${v}"${v === start ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset><p class="soft" id="pastNote" role="status"></p>` : ''}
     <p class="err" role="alert"></p><button class="main">${p ? 'Save' : 'Add'}</button>
     ${p ? `<button type="button" class="link danger wide" id="del">Remove from trip</button>` : ''}`, f => {
     const n = f.pname.value.trim();
@@ -182,7 +198,16 @@ function personSheet(p, done) {
     const id = p?.id || newId(12);
     if (done) done(id);
     store.put('people', id, { name: n, cur: f.pcur.value, at: p?.at || Date.now() });
+    if (past) addToPast(id, n, f.past.value);
   });
+  if (past) {
+    const say = () => {
+      const n = pastFor(p?.id, f.past.value).length;
+      f.querySelector('#pastNote').textContent = f.past.value === 'none' ? 'Past expenses stay as they are.'
+        : `${n ? `${n} expense${n > 1 ? 's' : ''} will be split again, and everyone's balance updates.` : 'No past expenses match.'}${exact ? ` ${exact} split by exact amounts will stay as ${exact > 1 ? 'they are' : 'it is'}.` : ''}`;
+    };
+    f.addEventListener('change', say); say();
+  }
   if (p) f.querySelector('#del').onclick = () => {
     if (used) return fail(f, `${p.name} is part of some expenses. Take them off those first.`);
     sheet.close(); store.del('people', p.id);
