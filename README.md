@@ -42,6 +42,11 @@ Start your trip after this step. Trips started before it stay on the phone they 
 Receipt photos are sent to Google, and on the free tier Google may use them to improve its products.
 Because the app is public, a stranger could use up your free scans. Firebase App Check limits that; the app doesn't include it yet.
 
+## Exchange rates
+
+Rates update daily from the free [currency-api](https://github.com/fawazahmed0/exchange-api), with no key needed. Each expense keeps the rate for its own day.
+To use rates you agreed on instead, open **Group > Set your own rates**.
+
 ## After changing a file
 
 Phones open the app from a saved copy, so a change shows up the second time someone opens it.

@@ -46,6 +46,8 @@ async function openShared(id, on) {
   // These promises only finish once the server answers, so never wait for them: offline, that could be hours.
   return {
     put: (col, key, data) => { fs.setDoc(at(col, key), data).catch(on.error); },
+    // Adds to the trip's rates without touching what another phone is saving.
+    mergeRates: rates => { fs.setDoc(root, { rates }, { merge: true }).catch(on.error); },
     del: (col, key) => { fs.deleteDoc(at(col, key)).catch(on.error); },
   };
 }
@@ -60,6 +62,7 @@ function openLocal(id, on) {
   queueMicrotask(tell);
   return {
     put: (col, k, v) => change(d => { col === 'trip' ? d.trip = v : d[col][k] = v; }),
+    mergeRates: r => change(d => { d.trip.rates = { ...d.trip.rates, ...r, days: { ...d.trip.rates.days, ...r.days } }; }),
     del: (col, k) => change(d => { delete d[col][k]; }),
   };
 }

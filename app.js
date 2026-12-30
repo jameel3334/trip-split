@@ -1,5 +1,6 @@
-import { CUR, RATES, rateOf, money, parseAmount, shares, balances, settle } from './split.js';
+import { CUR, RATES, rateOf, ratesOn, money, parseAmount, shares, balances, settle } from './split.js';
 import { shared, newId, openTrip } from './store.js';
+import { fetchRates } from './rates.js';
 import { canScan, scan } from './scan.js';
 
 const $ = id => document.getElementById(id);
@@ -21,6 +22,28 @@ const rates = () => data.trip.rates;
 const people = () => [...data.people].sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
 const conv = (lkr, cur) => lkr / rateOf(rates(), cur);
 const inOwn = (lkr, p) => money(conv(lkr, p?.cur || 'LKR'), p?.cur || 'LKR');
+
+// ---------- daily rates ----------
+const tried = {}; // when each day was last asked for, so a day with no rates isn't asked for again and again
+async function updateRates() {
+  const id = tripId, r = data?.trip?.rates;
+  if (!r || r.fixed || !navigator.onLine) return;
+  const now = today(), want = data.items.filter(i => i.cur !== 'LKR' && i.date <= now && !r.days?.[i.date]).map(i => i.date);
+  if (r.asOf !== now) want.push('');
+  await Promise.all([...new Set(want)].map(async day => {
+    const key = id + day;
+    if (Date.now() - (tried[key] || 0) < 30 * 60e3) return;
+    tried[key] = Date.now();
+    try {
+      const got = await fetchRates(day);
+      if (tripId !== id || !data?.trip || rates().fixed) return;
+      if (day) { if (!rates().days?.[day]) store.mergeRates({ days: { [day]: got.rates } }); }
+      else if (got.date > (rates().asOf || '')) store.mergeRates({ ...got.rates, asOf: got.date });
+    } catch (e) { console.info(e.message); }
+  }));
+}
+addEventListener('online', updateRates);
+document.addEventListener('visibilitychange', () => document.hidden || updateRates());
 
 // ---------- small messages ----------
 let toastTimer;
@@ -97,7 +120,7 @@ function itemSheet(old) {
   const words = () => {
     const a = parseAmount(form.amount.value), c = form.cur.value, n = picked().length, own = me()?.cur || 'USD';
     const other = c === 'LKR' ? (own === 'LKR' ? 'USD' : own) : c === own ? 'LKR' : own;
-    $('about').textContent = a > 0 ? `About ${money(conv(a * rateOf(rates(), c), other), other)}` : '';
+    $('about').textContent = a > 0 ? `About ${money(a * rateOf(ratesOn(rates(), form.date.value), c) / rateOf(ratesOn(rates(), form.date.value), other), other)}` : '';
     if (byAmount) { const l = left(); $('each').textContent = !(a > 0) ? 'Enter the total first.' : Math.abs(l) <= tol() ? 'Adds up to the total.' : l > 0 ? `${money(l, c)} left to share out` : `${money(-l, c)} too much`; }
     else $('each').textContent = a > 0 && n ? `${money(a / n, c)} each, split equally` : '';
   };
@@ -169,12 +192,12 @@ function personSheet(p, done) {
 }
 
 function ratesSheet() {
-  openSheet('Exchange rates', `<p class="soft">Rupees for one unit of each currency. A change applies to every expense, so agree on rates once and leave them.</p>
+  openSheet('Your own rates', `<p class="soft">Rupees for one unit of each currency. Your rates replace the daily ones for every expense in this trip.</p>
     ${Object.keys(CUR).filter(c => c !== 'LKR').map(c => `<label for="r${c}">1 ${c} in rupees</label><input id="r${c}" inputmode="decimal" autocomplete="off" value="${rateOf(rates(), c)}">`).join('')}
     <p class="err" role="alert"></p><button class="main">Save rates</button>`, f => {
     const r = {};
     for (const c of Object.keys(CUR)) if (c !== 'LKR') { r[c] = parseAmount(f['r' + c].value); if (!(r[c] > 0)) return fail(f, `Enter a rate for ${c}.`); }
-    store.put('trip', null, { ...data.trip, rates: r });
+    store.put('trip', null, { ...data.trip, rates: { ...rates(), ...r, fixed: true } });
   });
 }
 
@@ -211,7 +234,7 @@ const screens = {
       const head = i.date !== day ? `<h3>${esc(dayName(day = i.date))}</h3>` : '';
       if (i.kind === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment</small></span><span class="amt">${esc(inOwn(i.amount, person(i.payer)))}</span></button>`;
       const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length;
-      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(inOwn(part * rateOf(rates(), i.cur), me()))}` : 'Not yours'}</small></span></button>`;
+      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(inOwn(part * rateOf(ratesOn(rates(), i.date), i.cur), me()))}` : 'Not yours'}</small></span></button>`;
     }).join('');
   },
   settle() {
@@ -228,8 +251,8 @@ const screens = {
       <button class="plain wide" data-do="addPerson">Add a friend</button>
       ${shared ? `<h2>Invite</h2><p class="soft">Friends open the link and tap their name. Anyone with the link can see and change this trip, so only send it to your group.</p><p class="btns">${whatsapp(`Join "${data.trip.name}" to split our expenses: ${link}`)} <button class="plain" data-do="copyLink">Copy link</button></p>
       <p class="soft">To keep it like an app: on iPhone, open the link in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome, tap the menu, then Add to Home screen.</p>` : ''}
-      <h2>Exchange rates</h2>${Object.keys(CUR).filter(c => c !== 'LKR').map(c => `<div class="row"><span>1 ${c}</span><span class="amt">Rs ${rateOf(rates(), c).toLocaleString('en-US')}</span></div>`).join('')}
-      <button class="plain wide" data-do="rates">Change rates</button>
+      <h2>Exchange rates</h2><p class="soft">${rates().fixed ? 'Your own rates, used for every expense.' : rates().asOf ? `Daily market rates, latest from ${esc(dayName(rates().asOf))}. Each expense uses the rate for its own day. Your bank or card may charge a little more.` : 'Starting rates. Daily rates load when you are online.'}</p>${Object.keys(CUR).filter(c => c !== 'LKR').map(c => `<div class="row"><span>1 ${c}</span><span class="amt">Rs ${rateOf(rates(), c).toLocaleString('en-US')}</span></div>`).join('')}
+      <button class="plain wide" data-do="rates">${rates().fixed ? 'Change your rates' : 'Set your own rates'}</button>${rates().fixed ? '<button class="plain wide" data-do="dailyRates">Use daily rates</button>' : ''}
       <h2>Trip</h2><button class="plain wide" data-do="tripName">Rename trip</button><button class="plain wide" data-do="switchMe">I'm someone else</button><button class="plain wide" data-do="newTrip">Start another trip</button>`;
   },
 };
@@ -290,7 +313,9 @@ const actions = {
   joinNew: () => personSheet(null, id => { mem.set('me:' + tripId, id); naming = false; }),
   copyLink: () => copy(tripLink()),
   copySummary: () => copy(summary()),
-  rates: ratesSheet, tripName: nameSheet,
+  rates: ratesSheet,
+  dailyRates: () => { for (const k in tried) delete tried[k]; store.put('trip', null, { ...data.trip, rates: { ...rates(), fixed: false, asOf: '' } }); },
+  tripName: nameSheet,
   switchMe: () => { naming = true; render(); },
   newTrip: () => { location.href = location.pathname + '?new'; },
 };
@@ -335,6 +360,7 @@ async function go(id) {
         else if (!d.pending) note(navigator.onLine ? '' : "You're offline. Changes will sync later.");
         else waiting = setTimeout(() => note("Saved on this phone. It'll sync when you're online."), navigator.onLine ? 3000 : 0);
         render();
+        updateRates();
       },
       error(e) { console.error(e); toast(e.code === 'permission-denied' ? "The database refused that change. Check the rules in Firebase." : "That couldn't be saved. Try again."); },
     });

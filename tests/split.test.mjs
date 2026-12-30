@@ -47,3 +47,9 @@ test('amounts people type', () => {
 test('money', () => {
   assert.equal(money(12.5, 'KWD'), 'KD 12.500'); assert.equal(money(-3, 'USD'), '−US$3.00'); assert.equal(money(12900.4, 'LKR'), 'Rs 12,900');
 });
+test('each expense uses the rate for its day, unless the group set its own', () => {
+  const items = [{ amount: 10, cur: 'USD', payer: 'a', among: ['b'], date: '2026-12-29' }, { amount: 10, cur: 'USD', payer: 'a', among: ['b'], date: '2026-12-30' }];
+  const r = { USD: 400, days: { '2026-12-29': { USD: 300 } } };
+  near(balances(items, r).a, 7000);
+  near(balances(items, { ...r, fixed: true }).a, 8000);
+});

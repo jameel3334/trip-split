@@ -9,10 +9,14 @@ export const CUR = {
   KWD: { sign: 'KD ', dec: 3, name: 'Kuwaiti dinar' },
 };
 
-// Starting rates, about right for late December 2026. The group can change them in the app.
+// Used only until the first daily rates arrive. About right for late December 2026.
 export const RATES = { LKR: 1, USD: 334, CAD: 232, GBP: 425, KWD: 1066 };
 
 export const rateOf = (rates, cur) => cur === 'LKR' ? 1 : (rates?.[cur] > 0 ? rates[cur] : RATES[cur] || 1);
+
+// The rates for one day. A trip keeps the rates of each day it has expenses on, in rates.days, so an old
+// expense doesn't change when the rupee moves. rates.fixed means the group chose its own rates for everything.
+export const ratesOn = (rates, date) => (!rates?.fixed && rates?.days?.[date]) || rates;
 
 export function money(amount, cur) {
   const c = CUR[cur] || CUR.LKR;
@@ -42,7 +46,7 @@ export function balances(items, rates) {
   for (const e of items) {
     const sh = Object.entries(shares(e));
     if (!(e.amount > 0) || !sh.length) continue;
-    const r = rateOf(rates, e.cur);
+    const r = rateOf(ratesOn(rates, e.date), e.cur);
     b[e.payer] = (b[e.payer] || 0) + e.amount * r;
     for (const [id, v] of sh) b[id] = (b[id] || 0) - v * r;
   }
