@@ -28,7 +28,7 @@ button{min-height:44px;cursor:pointer;border:0;background:none;border-radius:12p
 .pay .plain{margin-top:8px}
 .empty{padding:28px 0;color:var(--soft);text-align:center}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-nav button{flex:1;max-width:200px;color:var(--soft);font-weight:600}
+nav button{flex:1 1 auto;padding-inline:6px;max-width:200px;color:var(--soft);font-weight:600}
 nav button[aria-current]{color:var(--link);background:var(--fill)}
 #add{position:fixed;bottom:calc(72px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);min-height:54px;padding:0 28px;border-radius:27px;box-shadow:0 4px 16px #0004;white-space:nowrap}
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:640px;max-height:94dvh;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;overflow:auto}

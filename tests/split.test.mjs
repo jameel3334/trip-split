@@ -1,7 +1,7 @@
 // Run with: node --test tests/split.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balances, settle, parseAmount, money } from '../split.js';
+import { balances, settle, bags, parseAmount, money } from '../split.js';
 
 const rates = { USD: 300, GBP: 400, CAD: 200, KWD: 1000 };
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} is not ${b}`);
@@ -52,4 +52,17 @@ test('each expense uses the rate for its day, unless the group set its own', () 
   const r = { USD: 400, days: { '2026-12-29': { USD: 300 } } };
   near(balances(items, r).a, 7000);
   near(balances(items, { ...r, fixed: true }).a, 8000);
+});
+test('cash bags, loans and paying back from a bag', () => {
+  const items = [
+    { kind: 'bag-in', amount: 20000, cur: 'LKR', payer: 'a', among: [] },
+    { kind: 'spend-cash', amount: 6000, cur: 'LKR', payer: 'a', among: ['a', 'b'] },
+    { kind: 'lend-cash', amount: 10, cur: 'USD', payer: 'a', among: ['b'] },
+    { kind: 'spend', amount: 999, cur: 'LKR', payer: 'b', among: ['b'] },
+  ];
+  assert.deepEqual(bags(items, rates), { a: 11000, b: 3000 });
+  near(balances(items, rates).a, 6000); near(balances(items, rates).b, -6000);
+  items.push({ kind: 'pay-cash', amount: 3000, cur: 'LKR', payer: 'b', among: ['a'] });
+  assert.deepEqual(bags(items, rates), { a: 14000, b: 0 });
+  near(balances(items, rates).b, -3000);
 });

@@ -53,6 +53,25 @@ export function balances(items, rates) {
   return b;
 }
 
+// What an entry is. The part after the dash says cash moved, so it also changes the cash bags:
+//   spend, spend-cash   an expense        pay, pay-cash    a debt paid back
+//   lend, lend-cash     a loan            bag-in, bag-out  cash someone added to or took out of their own bag
+export const kindOf = e => (e.kind || 'spend').split('-')[0];
+export const isCash = e => /-cash$/.test(e.kind || '');
+
+// Rupees in each person's cash bag. Loans and paybacks move cash between two bags; expenses only take it out.
+export function bags(items, rates) {
+  const b = {};
+  const move = (id, v) => { b[id] = (b[id] || 0) + v; };
+  for (const e of items) {
+    const v = e.amount * rateOf(ratesOn(rates, e.date), e.cur);
+    if (e.kind === 'bag-in') move(e.payer, v);
+    else if (e.kind === 'bag-out') move(e.payer, -v);
+    else if (isCash(e)) { move(e.payer, -v); if (kindOf(e) !== 'spend') move(e.among[0], v); }
+  }
+  return b;
+}
+
 const DUST = 1; // under one rupee counts as settled
 
 function greedy(list) {
