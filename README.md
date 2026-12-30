@@ -40,7 +40,8 @@ Start your trip after this step. Trips started before it stay on the phone they 
 4. Scan one receipt to check it.
 
 Receipt photos are sent to Google, and on the free tier Google may use them to improve its products.
-Because the app is public, a stranger could use up your free scans. Firebase App Check limits that; the app doesn't include it yet.
+Firebase App Check stops other sites and scripts using up your free scans. Register the web app there with reCAPTCHA for the domain
+`jameel3334.github.io`, then put the public **site key** in `recaptchaSiteKey` in `config.js`. Never put the secret key there.
 
 ## Exchange rates
 
