@@ -11,7 +11,7 @@ export default {
   scanReceipts: true, // needs AI Logic turned on in Firebase
   // App Check shows Google that scans come from this site. Both values come from Firebase > App Check. The site key is public;
   // the secret key that goes with it must never be put here.
-  recaptchaSiteKey: '',
-  recaptchaKind: 'v3', // or 'enterprise', whichever the web app is registered with
+  recaptchaSiteKey: '6Lf-wVQuAAAAAOrZ7DfFARnzVLHmrv6k_1MAad-D',
+  recaptchaKind: 'enterprise', // or 'v3', whichever the web app is registered with
   geminiModel: 'gemini-3.5-flash-lite', // if scanning stops working, put a current Flash model name here
 };
