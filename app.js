@@ -230,7 +230,7 @@ const screens = {
     if (!data.items.length) return `<p class="empty">No expenses yet.<br>${data.people.length < 2 ? 'Add your friends in Group, then add the first one.' : 'Add the first one below.'}</p>`;
     const list = [...data.items].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at), mine = me()?.id;
     let day = null;
-    return list.map(i => {
+    return '<p class="soft">Tap an expense to change it. Everyone\'s balance updates.</p>' + list.map(i => {
       const head = i.date !== day ? `<h3>${esc(dayName(day = i.date))}</h3>` : '';
       if (i.kind === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment</small></span><span class="amt">${esc(inOwn(i.amount, person(i.payer)))}</span></button>`;
       const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length;
