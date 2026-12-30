@@ -2,7 +2,12 @@
 // These values are meant to be public. Access is controlled by firestore.rules, not by hiding them.
 // Never put a Gemini API key here: receipt scanning goes through Firebase and doesn't need one.
 export default {
-  firebase: null, // replace null with { apiKey: '...', authDomain: '...', projectId: '...', appId: '...' }
+  firebase: {
+    apiKey: 'AIzaSyAYa_R8m07Wihwv3f8yWFxpAxdom2nJkVs',
+    authDomain: 'trip-split-b4904.firebaseapp.com',
+    projectId: 'trip-split-b4904',
+    appId: '1:806395428238:web:3b6ea22bb10247df79f8df',
+  },
   scanReceipts: false, // change to true after turning on AI Logic in Firebase
   geminiModel: 'gemini-3.6-flash', // if scanning stops working, put a current Flash model name here
 };
