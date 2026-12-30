@@ -1,5 +1,6 @@
 // The money maths. No page code in here, so it can be tested on its own (tests/split.test.mjs).
-// All balances are in Sri Lankan rupees (LKR); rates say how many rupees one unit of a currency buys.
+// Balances are kept in US dollars, so a debt from a dollar expense stays the same number of dollars however rates move.
+// Rates say how many rupees one unit of a currency buys. Cash bags are in rupees.
 
 export const CUR = {
   LKR: { sign: 'Rs ', dec: 0, name: 'Sri Lankan rupee' },
@@ -11,6 +12,8 @@ export const CUR = {
 
 // Used only until the first daily rates arrive. About right for late December 2026.
 export const RATES = { LKR: 1, USD: 334, CAD: 232, GBP: 425, KWD: 1066 };
+
+export const BASE = 'USD';
 
 export const rateOf = (rates, cur) => cur === 'LKR' ? 1 : (rates?.[cur] > 0 ? rates[cur] : RATES[cur] || 1);
 
@@ -41,12 +44,12 @@ export function shares(e) {
 }
 
 // Positive: the group owes this person. Negative: this person owes the group.
-export function balances(items, rates) {
+export function balances(items, rates, base = BASE) {
   const b = {};
   for (const e of items) {
     const sh = Object.entries(shares(e));
     if (!(e.amount > 0) || !sh.length) continue;
-    const r = rateOf(ratesOn(rates, e.date), e.cur);
+    const day = ratesOn(rates, e.date), r = e.cur === base ? 1 : rateOf(day, e.cur) / rateOf(day, base);
     b[e.payer] = (b[e.payer] || 0) + e.amount * r;
     for (const [id, v] of sh) b[id] = (b[id] || 0) - v * r;
   }
@@ -72,7 +75,7 @@ export function bags(items, rates) {
   return b;
 }
 
-const DUST = 1; // under one rupee counts as settled
+export const DUST = 0.005; // under half a cent counts as settled
 
 function greedy(list) {
   const out = [], owe = [], due = [];
@@ -81,7 +84,7 @@ function greedy(list) {
   while (owe.length && due.length) {
     owe.sort(big); due.sort(big);
     const v = Math.min(owe[0].v, due[0].v);
-    if (v >= DUST) out.push({ from: owe[0].id, to: due[0].id, lkr: v });
+    if (v >= DUST) out.push({ from: owe[0].id, to: due[0].id, amt: v });
     owe[0].v -= v; due[0].v -= v;
     if (owe[0].v < DUST / 100) owe.shift();
     if (due[0].v < DUST / 100) due.shift();
@@ -101,13 +104,13 @@ export function settle(b) {
     sum[m] = sum[m & (m - 1)] + list[low][1];
     best[m] = -1;
     for (let i = 0; i < n; i++) if (m >> i & 1 && best[m ^ 1 << i] > best[m]) { best[m] = best[m ^ 1 << i]; via[m] = i; }
-    if (Math.abs(sum[m]) < 0.01) best[m]++;
+    if (Math.abs(sum[m]) < DUST / 100) best[m]++;
   }
   const out = [];
   let group = [];
   for (let m = full; m; m ^= 1 << via[m]) {
-    if (Math.abs(sum[m]) < 0.01 && group.length) { out.push(...greedy(group)); group = []; }
+    if (Math.abs(sum[m]) < DUST / 100 && group.length) { out.push(...greedy(group)); group = []; }
     group.push(list[via[m]]);
   }
-  return [...out, ...greedy(group)].sort((x, y) => y.lkr - x.lkr);
+  return [...out, ...greedy(group)].sort((x, y) => y.amt - x.amt);
 }

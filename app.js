@@ -1,4 +1,4 @@
-import { CUR, RATES, rateOf, ratesOn, money, parseAmount, shares, balances, settle, bags, kindOf, isCash } from './split.js';
+import { CUR, RATES, rateOf, ratesOn, money, parseAmount, shares, balances, settle, bags, kindOf, isCash, BASE, DUST } from './split.js';
 import { shared, newId, openTrip } from './store.js';
 import { fetchRates, newestRates } from './rates.js';
 import { canScan, scan } from './scan.js';
@@ -20,8 +20,12 @@ const name = id => person(id)?.name || 'Someone who left';
 const me = () => person(mem.get('me:' + tripId));
 const rates = () => data.trip.rates;
 const people = () => [...data.people].sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
-const conv = (lkr, cur) => lkr / rateOf(rates(), cur);
-const inOwn = (lkr, p, day) => money(lkr / rateOf(day ? ratesOn(rates(), day) : rates(), p?.cur || 'LKR'), p?.cur || 'LKR');
+// Turns an amount from one currency into another, at a day's rates or the latest.
+const convert = (v, from, to, day) => { const r = day ? ratesOn(rates(), day) : rates(); return from === to ? v : v * rateOf(r, from) / rateOf(r, to); };
+const conv = (v, cur) => convert(v, BASE, cur); // a balance, which is kept in US dollars
+const inOwn = (v, p) => money(conv(v, p?.cur || BASE), p?.cur || BASE);
+const itemOwn = (v, i, p) => money(convert(v, i.cur, p?.cur || BASE, i.date), p?.cur || BASE);
+const alsoBase = (v, p) => p?.cur === BASE ? '' : money(v, BASE);
 
 // ---------- daily rates ----------
 const tried = {}; // when each day was last asked for, so a day with no rates isn't asked for again and again
@@ -175,7 +179,7 @@ function removeItem(it) {
 }
 
 function paySheet(it) {
-  const f = openSheet('Payment', `<p>${esc(name(it.payer))} paid ${esc(name(it.among[0]))} ${esc(inOwn(it.amount, person(it.payer)))} on ${esc(dayName(it.date))}${isCash(it) ? ', from their cash bag' : ''}.</p><button type="button" class="link danger" id="del">Remove payment</button>`, () => { });
+  const f = openSheet('Payment', `<p>${esc(name(it.payer))} paid ${esc(name(it.among[0]))} ${esc(itemOwn(it.amount, it, person(it.payer)))} on ${esc(dayName(it.date))}${isCash(it) ? ', from their cash bag' : ''}.</p><button type="button" class="link danger" id="del">Remove payment</button>`, () => { });
   f.querySelector('#del').onclick = () => { sheet.close(); removeItem(it); };
 }
 
@@ -298,8 +302,8 @@ function summary() {
   return [`${data.trip.name}: who owes what`, '', ...(pays.length ? pays.map(p => `${name(p.from)} pays ${name(p.to)} ${bothWays(p)}`) : ['Everyone is settled up.']), ...(shared ? ['', tripLink()] : [])].join('\n');
 }
 function bothWays(p) {
-  const a = person(p.from)?.cur || 'LKR', b = person(p.to)?.cur || 'LKR';
-  return money(conv(p.lkr, a), a) + (a !== b ? ` (${money(conv(p.lkr, b), b)})` : a !== 'LKR' ? ` (${money(p.lkr, 'LKR')})` : '');
+  const a = person(p.from)?.cur || BASE, to = person(p.to)?.cur || BASE, b = a !== to ? to : a !== BASE ? BASE : 'LKR';
+  return `${money(conv(p.amt, a), a)} (${money(conv(p.amt, b), b)})`;
 }
 
 // ---------- screens ----------
@@ -312,18 +316,18 @@ const screens = {
     return '<p class="soft">Tap an expense to change it. Everyone\'s balance updates.</p>' + list.map(i => {
       const head = i.date !== day ? `<h3>${esc(dayName(day = i.date))}</h3>` : '';
       if (kindOf(i) === 'lend') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} lent ${esc(name(i.among[0]))}</b><small>Loan${isCash(i) ? ', from cash bag' : ''}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b></span></button>`;
-      if (kindOf(i) === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment${isCash(i) ? ', from cash bag' : ''}</small></span><span class="amt">${esc(inOwn(i.amount, person(i.payer)))}</span></button>`;
+      if (kindOf(i) === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment${isCash(i) ? ', from cash bag' : ''}</small></span><span class="amt">${esc(itemOwn(i.amount, i, person(i.payer)))}</span></button>`;
       const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length;
-      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid${isCash(i) ? ' cash' : ''}, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(inOwn(part * rateOf(ratesOn(rates(), i.date), i.cur), me(), i.date))}` : 'Not yours'}</small></span></button>`;
+      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid${isCash(i) ? ' cash' : ''}, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(itemOwn(part, i, me()))}` : 'Not yours'}</small></span></button>`;
     }).join('');
   },
   settle() {
     const b = balances(data.items, rates()), pays = settle(b), bag = bags(data.items, rates());
     if (!data.items.some(i => kindOf(i) !== 'bag')) return '<p class="empty">Once there are expenses, this shows who pays whom.</p>';
     return `<h2>${pays.length ? `${pays.length} payment${pays.length > 1 ? 's' : ''} to settle up` : 'Everyone is settled up'}</h2>
-      ${pays.map((p, k) => `<div class="pay">${esc(name(p.from))} pays ${esc(name(p.to))}<strong>${esc(bothWays(p))}</strong><button class="plain" data-pay="${k}">Mark as paid</button>${bag[p.from] >= 1 ? ` <button class="plain" data-pay="${k}" data-bag>Pay ${esc(money(Math.min(bag[p.from], p.lkr), 'LKR'))} from cash bag</button>` : ''}</div>`).join('')}
+      ${pays.map((p, k) => `<div class="pay">${esc(name(p.from))} pays ${esc(name(p.to))}<strong>${esc(bothWays(p))}</strong><button class="plain" data-pay="${k}">Mark as paid</button>${bag[p.from] >= 1 ? ` <button class="plain" data-pay="${k}" data-bag>Pay ${esc(money(Math.min(bag[p.from], conv(p.amt, 'LKR')), 'LKR'))} from cash bag</button>` : ''}</div>`).join('')}
       <p class="btns">${whatsapp(summary())} <button class="plain" data-do="copySummary">Copy summary</button></p>
-      <h2>Balances</h2>${people().map(p => { const v = b[p.id] || 0, z = Math.abs(v) < 1; return `<div class="row"><span><b>${esc(p.name)}</b></span><span class="amt ${z ? '' : v > 0 ? 'good' : 'bad'}">${z ? 'Settled' : (v > 0 ? 'Gets back ' : 'Owes ') + esc(inOwn(Math.abs(v), p))}</span></div>`; }).join('')}`;
+      <h2>Balances</h2>${people().map(p => { const v = b[p.id] || 0, z = Math.abs(v) < DUST, usd = alsoBase(Math.abs(v), p); return `<div class="row"><span><b>${esc(p.name)}</b></span><span class="amt ${z ? '' : v > 0 ? 'good' : 'bad'}">${z ? 'Settled' : (v > 0 ? 'Gets back ' : 'Owes ') + esc(inOwn(Math.abs(v), p)) + (usd ? `<small>${esc(usd)}</small>` : '')}</span></div>`; }).join('')}`;
   },
   cash() {
     const b = bags(data.items, rates()), log = data.items.filter(i => kindOf(i) === 'bag').sort((x, y) => y.date.localeCompare(x.date) || y.at - x.at);
@@ -338,7 +342,7 @@ const screens = {
       <button class="plain wide" data-do="addPerson">Add a friend</button>
       ${shared ? `<h2>Invite</h2><p class="soft">Friends open the link and tap their name. Anyone with the link can see and change this trip, so only send it to your group.</p><p class="btns">${whatsapp(`Join "${data.trip.name}" to split our expenses: ${link}`)} <button class="plain" data-do="copyLink">Copy link</button></p>
       <p class="soft">To keep it like an app: on iPhone, open the link in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome, tap the menu, then Add to Home screen.</p>` : ''}
-      <h2>Exchange rates</h2><p class="soft">${rates().fixed ? 'Your own rates, used for every expense.' : rates().asOf ? `Daily market rates, latest from ${esc(dayName(rates().asOf))}. Each expense uses the rate for its own day. Your bank or card may charge a little more.` : 'Starting rates. Daily rates load when you are online.'}</p>${Object.keys(CUR).filter(c => c !== 'LKR').map(c => `<div class="row"><span>1 ${c}</span><span class="amt">Rs ${rateOf(rates(), c).toLocaleString('en-US')}</span></div>`).join('')}
+      <h2>Exchange rates</h2><p class="soft">What people owe is kept in US dollars. ${rates().fixed ? 'Your own rates, used for every expense.' : rates().asOf ? `Daily market rates, latest from ${esc(dayName(rates().asOf))}. Each expense uses the rate for its own day. Your bank or card may charge a little more.` : 'Starting rates. Daily rates load when you are online.'}</p>${Object.keys(CUR).filter(c => c !== 'LKR').map(c => `<div class="row"><span>1 ${c}</span><span class="amt">Rs ${rateOf(rates(), c).toLocaleString('en-US')}</span></div>`).join('')}
       <button class="plain wide" data-do="rates">${rates().fixed ? 'Change your rates' : 'Set your own rates'}</button>${rates().fixed ? '<button class="plain wide" data-do="dailyRates">Use daily rates</button>' : ''}
       <h2>Trip</h2><button class="plain wide" data-do="tripName">Rename trip</button><button class="plain wide" data-do="switchMe">I'm someone else</button><button class="plain wide" data-do="newTrip">Start another trip</button>`;
   },
@@ -388,8 +392,8 @@ function render() {
   if (!data?.trip) return;
   document.title = data.trip.name;
   if (naming || !me()) return whoAreYou();
-  const v = balances(data.items, rates())[me().id] || 0;
-  top(`<h1>${esc(data.trip.name)}</h1><p class="big">${Math.abs(v) < 1 ? 'All settled' : esc(inOwn(Math.abs(v), me()))}</p><p>${Math.abs(v) < 1 ? `Nothing to pay, ${esc(me().name)}` : v > 0 ? `${esc(me().name)}, you get this back` : `${esc(me().name)}, you owe this`}</p>`);
+  const v = balances(data.items, rates())[me().id] || 0, z = Math.abs(v) < DUST, usd = alsoBase(Math.abs(v), me());
+  top(`<h1>${esc(data.trip.name)}</h1><p class="big">${z ? 'All settled' : esc(inOwn(Math.abs(v), me()))}</p><p>${z ? `Nothing to pay, ${esc(me().name)}` : v > 0 ? `${esc(me().name)}, you get this back` : `${esc(me().name)}, you owe this`}${!z && usd ? ` (${esc(usd)})` : ''}</p>`);
   $('main').innerHTML = screens[tab]();
   chrome(true);
   for (const b of $('nav').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -420,7 +424,9 @@ $('main').addEventListener('click', e => {
   else if (d.pay) {
     const p = settle(balances(data.items, rates()))[d.pay], id = newId(16), cash = 'bag' in d;
     if (!p) return;
-    const it = { kind: cash ? 'pay-cash' : 'pay', what: 'Payment', amount: cash ? Math.min(p.lkr, inBag(p.from)) : p.lkr, cur: 'LKR', payer: p.from, among: [p.to], date: today(), at: Date.now() };
+    // An emptied bag is recorded in rupees so it lands on zero; a debt paid in full is in dollars so that does.
+    const part = cash && inBag(p.from) < conv(p.amt, 'LKR');
+    const it = { kind: cash ? 'pay-cash' : 'pay', what: 'Payment', amount: part ? inBag(p.from) : p.amt, cur: part ? 'LKR' : BASE, payer: p.from, among: [p.to], date: today(), at: Date.now() };
     putItem(id, it);
     toast(`${name(p.from)} paid ${name(p.to)}`, 'Undo', () => store.del('items', id));
   }
