@@ -146,7 +146,7 @@ function itemSheet(old) {
           form.amount.value = r.amount; form.cur.value = r.cur;
           if (r.what) form.what.value = r.what;
           if (r.date) form.date.value = r.date;
-          say.textContent = 'Filled in from your receipt. Check the amount and date before you save.';
+          say.textContent = r.date ? 'Filled in from your receipt. Check the amount and date before you save.' : "Filled in from your receipt, but the date wasn't clear. Check the amount and set the date.";
           words();
         }
       } catch (e) {

@@ -8,10 +8,10 @@ export default {
     projectId: 'trip-split-b4904',
     appId: '1:806395428238:web:3b6ea22bb10247df79f8df',
   },
-  scanReceipts: false, // change to true after turning on AI Logic in Firebase
+  scanReceipts: true, // needs AI Logic turned on in Firebase
   // App Check shows Google that scans come from this site. Both values come from Firebase > App Check. The site key is public;
   // the secret key that goes with it must never be put here.
   recaptchaSiteKey: '',
   recaptchaKind: 'v3', // or 'enterprise', whichever the web app is registered with
-  geminiModel: 'gemini-3.6-flash', // if scanning stops working, put a current Flash model name here
+  geminiModel: 'gemini-3.5-flash-lite', // if scanning stops working, put a current Flash model name here
 };
