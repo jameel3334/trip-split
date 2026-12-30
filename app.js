@@ -1,6 +1,6 @@
 import { CUR, RATES, rateOf, ratesOn, money, parseAmount, shares, balances, settle } from './split.js';
 import { shared, newId, openTrip } from './store.js';
-import { fetchRates } from './rates.js';
+import { fetchRates, newestRates } from './rates.js';
 import { canScan, scan } from './scan.js';
 
 const $ = id => document.getElementById(id);
@@ -21,7 +21,7 @@ const me = () => person(mem.get('me:' + tripId));
 const rates = () => data.trip.rates;
 const people = () => [...data.people].sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
 const conv = (lkr, cur) => lkr / rateOf(rates(), cur);
-const inOwn = (lkr, p) => money(conv(lkr, p?.cur || 'LKR'), p?.cur || 'LKR');
+const inOwn = (lkr, p, day) => money(lkr / rateOf(day ? ratesOn(rates(), day) : rates(), p?.cur || 'LKR'), p?.cur || 'LKR');
 
 // ---------- daily rates ----------
 const tried = {}; // when each day was last asked for, so a day with no rates isn't asked for again and again
@@ -35,7 +35,7 @@ async function updateRates() {
     if (Date.now() - (tried[key] || 0) < 30 * 60e3) return;
     tried[key] = Date.now();
     try {
-      const got = await fetchRates(day);
+      const got = await (day ? fetchRates(day) : newestRates(now));
       if (tripId !== id || !data?.trip || rates().fixed) return;
       if (day) { if (!rates().days?.[day]) store.mergeRates({ days: { [day]: got.rates } }); }
       else if (got.date > (rates().asOf || '')) store.mergeRates({ ...got.rates, asOf: got.date });
@@ -234,7 +234,7 @@ const screens = {
       const head = i.date !== day ? `<h3>${esc(dayName(day = i.date))}</h3>` : '';
       if (i.kind === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment</small></span><span class="amt">${esc(inOwn(i.amount, person(i.payer)))}</span></button>`;
       const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length;
-      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(inOwn(part * rateOf(ratesOn(rates(), i.date), i.cur), me()))}` : 'Not yours'}</small></span></button>`;
+      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(inOwn(part * rateOf(ratesOn(rates(), i.date), i.cur), me(), i.date))}` : 'Not yours'}</small></span></button>`;
     }).join('');
   },
   settle() {

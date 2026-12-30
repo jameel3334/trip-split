@@ -4,11 +4,11 @@ import { CUR, RATES } from './split.js';
 
 const url = v => `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${v}/v1/currencies/lkr.min.json`;
 
-// Rupees per unit of each currency. Pass YYYY-MM-DD for that day, or nothing for the latest.
+// Rupees per unit of each currency on one day (YYYY-MM-DD), or for 'latest'.
 // Rejects when there are no rates for that day (yet) or the numbers look wrong.
 export async function fetchRates(date) {
-  const v = date ? date.split('-').map(Number).join('.') : 'latest';
-  const res = await fetch(url(v), { signal: AbortSignal.timeout(15000) });
+  const latest = date === 'latest', v = latest ? date : date.split('-').map(Number).join('.');
+  const res = await fetch(url(v), { cache: latest ? 'no-cache' : 'default', signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`No rates for ${v} (${res.status})`);
   const j = await res.json(), rates = {};
   for (const c of Object.keys(CUR)) if (c !== 'LKR') {
@@ -17,4 +17,12 @@ export async function fetchRates(date) {
     rates[c] = r;
   }
   return { date: String(j.date), rates };
+}
+
+// The newest rates. 'latest' can lag a day or more behind in caches, so ask for recent days by name first.
+export async function newestRates(today) {
+  const d = new Date(today + 'T12:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  for (const day of [today, d.toISOString().slice(0, 10)]) try { return await fetchRates(day); } catch { }
+  return fetchRates('latest');
 }
