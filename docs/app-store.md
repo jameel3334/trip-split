@@ -41,3 +41,4 @@ Not used for tracking, and not linked to an identity. All for app functionality:
 ## Known limits
 
 - Trip links open the website. To make them open the app directly, the site needs its own domain, because Apple looks for a file at the root of the address. `tripsplit://open?t=...` already works.
+- `package.json` installs `@capacitor-firebase/app-check` under the name `capacitor-firebase-app-check`. Under its own name, Xcode confuses its folder with a Google package that is also called `app-check`.
