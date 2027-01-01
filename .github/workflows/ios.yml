@@ -39,7 +39,7 @@ jobs:
           xcrun simctl launch --console-pty "$ID" io.github.jameel3334.tripsplit > app.log 2>&1 &
           for i in $(seq 90); do grep -q '"currencies"' app.log && break; sleep 1; done
           xcrun simctl io "$ID" screenshot first.png
-          for i in $(seq 60); do grep -q '"done"' app.log && break; sleep 1; done
+          for i in $(seq 120); do grep -q '"done"' app.log && break; sleep 1; done
           xcrun simctl io "$ID" screenshot second.png
           for n in first second; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
           grep SMOKE app.log || { cat app.log; exit 1; }

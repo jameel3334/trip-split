@@ -1,0 +1,45 @@
+# Builds the iPhone app, signs it and sends it to App Store Connect, where it shows up in TestFlight. No Mac needed.
+# It only runs when someone starts it: Actions > Upload to TestFlight > Run workflow. It never submits the app for review.
+# docs/app-store.md says how to get the four secrets.
+name: Upload to TestFlight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: app-store
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - name: Check the secrets are there
+        env:
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          for n in TEAM KEY_ID ISSUER KEY; do [ -n "${!n}" ] || { echo "::error::A secret is missing ($n). See docs/app-store.md."; exit 1; }; done
+          mkdir -p "$RUNNER_TEMP/key" && printf '%s\n' "$KEY" > "$RUNNER_TEMP/key/AuthKey.p8"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --legacy-peer-deps && npm test && npm run ios
+      - name: Build
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key/AuthKey.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" archive > build.log 2>&1 \
+            || { grep "error:" build.log | sort -u | head -20; tail -20 build.log; exit 1; }
+      - name: Upload
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<P
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string><key>signingStyle</key><string>automatic</string></dict></plist>
+          P
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key/AuthKey.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/key"

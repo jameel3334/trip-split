@@ -9,19 +9,33 @@ The iPhone app is the web app in this repository, packed with [Capacitor](https:
 3. **Turn on receipt scanning in the iPhone app** (optional, it is hidden until then):
    1. In Firebase > Project settings, add an **Apple app** with the bundle ID.
    2. Put its App ID in `iosAppId` in `config.js`.
-   3. Add the `GoogleService-Info.plist` it gives you to the App target in Xcode.
+   3. Add the `GoogleService-Info.plist` it gives you to the App target.
    4. In Firebase > App Check, register that app with **App Attest** and your Apple Team ID.
-   5. In Xcode, add the **App Attest** capability, with its environment set to production.
-   6. Scan a receipt on a real iPhone. App Attest doesn't work in the simulator.
+   5. Give the app the **App Attest** capability, with its environment set to production.
+   6. Steps 3 and 5 change the Xcode project. Claude can do them without a Mac.
+   7. Scan a receipt on a real iPhone. App Attest doesn't work in the simulator.
 
-## Build and upload
+## Build and upload without a Mac
 
-Needs a Mac with Xcode 27 and Node 24.
+GitHub builds, signs and uploads the app. Set this up once:
 
-1. `npm ci --legacy-peer-deps && npm run ios`
-2. Open `ios/App/App.xcodeproj`. Under Signing & Capabilities, choose your team.
-3. Pick **Any iOS Device**, then Product > Archive, then Distribute App.
-4. Try it through TestFlight on a real iPhone before sending it for review.
+1. At [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register an App ID with the bundle ID above.
+2. In [App Store Connect](https://appstoreconnect.apple.com), go to Apps > + > New App. This is where Apple says whether the name is free.
+3. In App Store Connect > Users and Access > Integrations > App Store Connect API, make a **Team key** with the **Admin** role, which automatic signing needs. Download its `.p8` file. Apple only lets you download it once.
+4. In this repository on GitHub, open Settings > Secrets and variables > Actions, and add four secrets. Don't put any of them in a file or a chat.
+
+   | Secret | Value |
+   | --- | --- |
+   | `APPLE_TEAM_ID` | the 10 characters under Membership details at developer.apple.com |
+   | `ASC_KEY_ID` | the Key ID next to the key |
+   | `ASC_ISSUER_ID` | the Issuer ID above the list of keys |
+   | `ASC_KEY_P8` | everything in the `.p8` file |
+
+5. On GitHub, open Actions > Upload to TestFlight > Run workflow. It is listed there once it is on `main`.
+
+The app then appears in TestFlight, usually within an hour. Try it on a real iPhone before sending it for review.
+
+With a Mac instead: run `npm ci --legacy-peer-deps && npm run ios`, open `ios/App/App.xcodeproj` in Xcode 27, choose your team, then Product > Archive > Distribute App.
 
 ## Store listing (draft)
 

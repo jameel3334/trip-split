@@ -6,7 +6,7 @@ addEventListener('unhandledrejection', e => say({ error: String(e.reason) }));
 await wait(3000);
 const P = Capacitor.Plugins;
 say({ native: Capacitor.isNativePlatform(), plugins: ['App', 'Share', 'Haptics', 'FirebaseAppCheck'].filter(n => P[n]), currencies: document.querySelectorAll('#thome option').length, top: document.querySelector('#top').getBoundingClientRect().height });
-await wait(12000); // long enough for the screenshot of the first screen
+await wait(45000); // long enough for the screenshot of the first screen, also when the log arrives late
 document.querySelector('#link').value = 'https://x/?t=smoketestsmoketestsmoke2';
 document.querySelector('#join button').click();
 for (let i = 0; i < 40 && !document.querySelector('#main .err[role=alert]')?.textContent; i++) await wait(500);
