@@ -1,6 +1,9 @@
 # Trip Split
 
-A web app for splitting trip expenses with friends. It works offline, handles LKR, USD, CAD, GBP and KWD, and needs no accounts.
+An app for splitting trip expenses with friends, anywhere. It works offline, handles every major currency, and needs no accounts.
+It runs as a web page and as an iPhone app, from the same files. See [docs/app-store.md](docs/app-store.md) for the iPhone app.
+
+Each trip has two currencies: the one used on the trip, which cash bags are counted in, and the one that debts are kept in.
 
 # Setup
 
@@ -18,7 +21,7 @@ At this point it works on one phone only.
 ## 2. Share trips between phones (Firebase)
 
 1. Go to https://console.firebase.google.com and create a project. Stay on the free Spark plan.
-2. Create a **Firestore Database** in **production mode**. Choose a location near the trip, such as Mumbai or Singapore.
+2. Create a **Firestore Database** in **production mode**. Choose a location near most of the people using it.
 3. Open the database's **Rules** tab, replace everything with the contents of `firestore.rules`, and publish.
 4. In **Project settings > Your apps**, add a **Web app**. Firebase shows a `firebaseConfig` block.
 5. Copy its `apiKey`, `authDomain`, `projectId` and `appId` into `config.js` and commit:
@@ -54,4 +57,6 @@ Phones open the app from a saved copy, so a change shows up the second time some
 
 ## Tests
 
-`node --test tests/split.test.mjs`
+- `npm test` checks the money maths.
+- `tests/app.e2e.mjs` drives the app on simulated phones against a local database. The command is at the top of the file.
+- On every pull request, GitHub builds the iPhone app and opens it in a simulator (`.github/workflows/ios.yml`).

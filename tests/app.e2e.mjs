@@ -1,0 +1,149 @@
+// Drives the real app in a browser against the Firestore emulator. Needs Playwright and Java:
+//   npx firebase-tools emulators:exec --only firestore --project trip-split-b4904 "node tests/app.e2e.mjs"
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const root = new URL('..', import.meta.url), shots = process.env.SHOTS, types = { js: 'text/javascript', css: 'text/css', html: 'text/html', png: 'image/png', webmanifest: 'application/json' };
+const server = createServer(async (q, s) => {
+  const path = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html';
+  try {
+    let body = await readFile(new URL(path, root));
+    if (path === 'config.js') body = String(body).replace('export default {', `export default { emulator: ${process.env.FIRESTORE_EMULATOR_HOST?.split(':').pop() || 8080},`);
+    s.writeHead(200, { 'content-type': types[path.split('.').pop()] || 'text/plain' }).end(body);
+  } catch { s.writeHead(404).end(); }
+}).listen(0);
+const site = `http://localhost:${server.address().port}/`;
+
+// Rates as units per US dollar. Tests change them to see what moves.
+const perUsd = { usd: 1, lkr: 300, thb: 36, eur: 0.9, gbp: 0.75, cad: 1.5, kwd: 0.3 };
+const browser = await chromium.launch();
+async function phone(init) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1, hasTouch: true, serviceWorkers: 'block' });
+  await ctx.route('https://cdn.jsdelivr.net/**', r => {
+    const [, v, home] = r.request().url().match(/currency-api@([^/]+)\/v1\/currencies\/(\w+)\.min/);
+    const date = v === 'latest' ? new Date().toISOString().slice(0, 10) : v.split('.').map(x => x.padStart(2, '0')).join('-');
+    r.fulfill({ json: { date, [home]: Object.fromEntries(Object.entries(perUsd).map(([c, x]) => [c, x / perUsd[home]])) } });
+  });
+  if (init) await ctx.addInitScript(init);
+  const p = await ctx.newPage();
+  p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
+  p.setDefaultTimeout(8000);
+  return p;
+}
+const see = (p, text) => p.getByText(text).first().waitFor();
+const shot = (p, name) => shots && p.screenshot({ path: `${shots}/${name}.png` });
+const tab = (p, t) => p.click(`nav [data-tab=${t}]`);
+async function start(p, trip, home, me, cur) {
+  await p.fill('#tname', trip); await p.selectOption('#thome', home); await p.fill('#myname', me); await p.selectOption('#mycur', cur);
+  await p.click('#start .main'); await see(p, 'Invite');
+}
+async function spend(p, amount, what) {
+  await tab(p, 'items'); await p.click('#add'); await p.fill('#amount', amount); await p.fill('#what', what); await p.click('#sheet .main');
+  await p.locator('.row', { hasText: what }).waitFor();
+}
+const api = `http://${process.env.FIRESTORE_EMULATOR_HOST || 'localhost:8080'}/v1/projects/trip-split-b4904/databases/(default)/documents/trips`;
+const val = v => typeof v === 'string' ? { stringValue: v } : typeof v === 'number' ? { doubleValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : { mapValue: { fields: fields(v) } };
+const fields = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
+const write = (path, o) => fetch(`${api}/${path}`, { method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ fields: fields(o) }) }).then(async r => assert.ok(r.ok, await r.text()));
+const read = path => fetch(`${api}/${path}`, { headers: { authorization: 'Bearer owner' } });
+
+const tests = {
+  async 'a trip anywhere, shared by two phones, stays settled when rates move'() {
+    const a = await phone(), b = await phone();
+    await a.goto(site); await shot(a, 'start');
+    await a.click('#start .main'); await see(a, 'Enter a trip name.');
+    await start(a, 'Chiang Mai', 'THB', 'Ana', 'EUR');
+    assert.equal(await a.locator('[data-do=currencies]').count(), 1);
+    await b.goto(a.url()); await b.click('[data-do=joinNew]'); await b.fill('#pname', 'Ben'); await b.selectOption('#pcur', 'GBP'); await b.click('#sheet .main');
+    await see(b, 'All settled'); await tab(a, 'group'); await see(a, 'Ben');
+    await shot(a, 'group');
+    await spend(a, '800', 'Night market');
+    await b.locator('.row', { hasText: 'Night market' }).waitFor();
+    await shot(b, 'items');
+    // 800 baht is 20 euros, so Ben owes 10 euros, shown as 8.33 pounds.
+    await see(b, '£8.33'); await see(b, '(€10.00)');
+    await tab(a, 'cash'); await see(a, 'THB 0.00');
+    await tab(b, 'settle'); await shot(b, 'settle'); await b.click('[data-pay]'); await see(b, 'Everyone is settled up');
+    await see(a, 'All settled');
+    Object.assign(perUsd, { thb: 40, gbp: 0.8 });
+    const c = await phone(); await c.goto(a.url()); await c.click('[data-me] >> text=Ben'); await see(c, 'All settled');
+    await tab(c, 'settle'); await see(c, 'Everyone is settled up');
+    Object.assign(perUsd, { thb: 36, gbp: 0.75 });
+    await tab(a, 'group'); assert.equal(await a.locator('[data-do=currencies]').count(), 0);
+    return [a, b, c];
+  },
+  async 'a trip from before this version opens in rupees and dollars, and a paid debt stays paid'() {
+    const id = 'oldtripoldtripoldtrip234', day = '2026-12-28';
+    await write(id, { name: 'Sri Lanka trip', rates: { USD: 310, GBP: 400, CAD: 200, KWD: 1000 }, at: 1 });
+    await write(`${id}/people/aaaaaaaaaaaa`, { name: 'Jo', cur: 'USD', at: 1 }); await write(`${id}/people/bbbbbbbbbbbb`, { name: 'Kay', cur: 'KWD', at: 2 });
+    await write(`${id}/items/x1`, { kind: 'spend', what: 'Hotel', amount: 30000, cur: 'LKR', payer: 'aaaaaaaaaaaa', among: ['aaaaaaaaaaaa', 'bbbbbbbbbbbb'], date: day, at: 1 });
+    await write(`${id}/items/x2`, { kind: 'pay', what: 'Payment', amount: 50, cur: 'USD', payer: 'bbbbbbbbbbbb', among: ['aaaaaaaaaaaa'], date: day, at: 2 });
+    const p = await phone(`localStorage.getItem('last') || (localStorage.setItem('last', '${id}'), localStorage.setItem('me:${id}', 'aaaaaaaaaaaa'), localStorage.setItem('me:earliertripearliertrip', 'z'))`);
+    await p.goto(site); await see(p, 'All settled'); await see(p, 'Rs 30,000');
+    await p.waitForTimeout(300);
+    const days = (await (await read(id)).json()).fields.rates.mapValue.fields.days.mapValue.fields[day].mapValue.fields;
+    assert.equal(Number(Object.values(days.USD)[0]), 300);
+    await tab(p, 'group'); await see(p, 'kept in USD'); await see(p, 'Rs 300');
+    await p.click('[data-do=home]'); await see(p, 'Your trips');
+    await see(p, 'Earlier trip'); // joined once, but the old app had forgotten it
+    await shot(p, 'trips');
+    return [p];
+  },
+  async 'going between trips, taking one off the list, and deleting one for everyone'() {
+    const a = await phone(), b = await phone();
+    await a.goto(site); await start(a, 'Lisbon', 'EUR', 'Ana', 'EUR'); const lisbon = a.url(); await spend(a, '30', 'Tram');
+    await tab(a, 'group'); await a.click('[data-do=home]'); await start(a, 'Kyoto', 'JPY', 'Ana', 'EUR');
+    await a.click('[data-do=home]'); await a.click('[data-trip] >> text=Lisbon'); await see(a, 'Tram');
+    await a.reload(); await see(a, 'Tram');
+    await tab(a, 'group'); await a.click('[data-do=home]');
+    await a.locator('.row', { hasText: 'Kyoto' }).locator('[data-forget]').click(); assert.equal(await a.locator('[data-trip]').count(), 1);
+    await a.click('#toast button'); assert.equal(await a.locator('[data-trip]').count(), 2);
+    await b.goto(lisbon); await b.click('[data-me]'); await see(b, 'Tram');
+    await a.click('[data-trip] >> text=Lisbon'); await tab(a, 'group'); await a.click('[data-do=deleteTrip]'); await shot(a, 'delete'); await a.click('#sheet .main');
+    await see(a, 'Your trips'); assert.equal(await a.locator('[data-trip]').count(), 1);
+    await see(b, 'This trip was deleted.');
+    const id = new URL(lisbon).searchParams.get('t');
+    assert.equal((await read(id)).status, 404); assert.deepEqual(await (await read(id + '/items')).json(), {}); assert.deepEqual(await (await read(id + '/people')).json(), {});
+    await b.goto(lisbon); await see(b, "That trip doesn't exist");
+    return [a, b];
+  },
+  async 'the group can set its own rates, also for currencies worth very little'() {
+    const a = await phone(); await a.goto(site); await start(a, 'Bali', 'USD', 'Ana', 'USD');
+    await a.click('[data-do=addPerson]'); await a.fill('#pname', 'Ida'); await a.selectOption('#pcur', 'LKR'); await a.click('#sheet .main'); await see(a, 'Rs 300');
+    await a.click('[data-do=rates]'); await see(a, '1 USD in LKR'); await a.fill('#rLKR', '250'); await a.click('#sheet .main'); await see(a, 'Rs 250');
+    await spend(a, '10', 'Coffee'); await tab(a, 'settle'); await see(a, 'Rs 1,250 (US$5.00)');
+    return [a];
+  },
+  async 'a receipt photo is only sent after the person agrees'() {
+    const a = await phone(); await a.goto(site); await start(a, 'Rome', 'EUR', 'Ana', 'EUR'); await tab(a, 'items'); await a.click('#add');
+    await a.click('#scan'); await see(a, 'Agree and choose a photo'); await shot(a, 'consent');
+    await a.click('#scanNo'); assert.ok(await a.locator('#ask').isHidden());
+    await a.click('#scan');
+    const [chooser] = await Promise.all([a.waitForEvent('filechooser'), a.click('#scanYes')]); assert.ok(chooser);
+    await a.click('[data-close]'); await tab(a, 'group'); await a.click('[data-do=scanOff]'); assert.equal(await a.evaluate(() => localStorage.scanOk), '');
+    return [a];
+  },
+  async 'inside the iPhone app, links point at the website and opening one goes to its trip'() {
+    const a = await phone(() => {
+      const on = {}; window.sent = [];
+      window.openLink = url => on.appUrlOpen({ url });
+      window.Capacitor = { isNativePlatform: () => true, Plugins: { App: { addListener: (e, f) => { on[e] = f; }, getLaunchUrl: async () => undefined }, Share: { share: async o => { window.sent.push(o.text); } }, Haptics: { impact: async () => { } } } };
+    });
+    await a.goto(site); await start(a, 'Oslo', 'NOK', 'Ana', 'NOK');
+    await a.click('[data-do=shareLink]');
+    const text = (await a.evaluate(() => window.sent))[0];
+    assert.match(text, /https:\/\/jameel3334\.github\.io\/trip-split\/\?t=[a-z0-9]{24}$/);
+    await a.click('[data-do=home]'); await a.evaluate(t => window.openLink('tripsplit://open?t=' + t.split('t=').pop()), text); await see(a, 'All settled');
+    await a.click('#add'); assert.equal(await a.locator('#scan').count(), 0);
+    return [a];
+  },
+};
+let bad = 0;
+await Promise.all(Object.entries(tests).map(async ([name, f]) => {
+  try { for (const p of await f()) assert.deepEqual(p.errors, []); console.log('ok', name); } catch (e) { bad++; console.log('FAILED', name, '\n', e.message); }
+}));
+await browser.close(); server.close();
+process.exit(bad ? 1 : 0);

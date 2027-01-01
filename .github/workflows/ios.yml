@@ -1,0 +1,52 @@
+name: iPhone app
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  maths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm test
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --legacy-peer-deps
+      - run: npm run ios
+      - name: Add the simulator check to the page
+        run: |
+          cp tests/ios-smoke.js ios/App/App/public/
+          sed -i '' 's#</body>#<script type="module" src="ios-smoke.js"></script></body>#' ios/App/App/public/index.html
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:|warning: .*(deprecat|missing)" build.log | sort -u | head -40; tail -30 build.log; exit 1; }
+          ls build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Open it in an iPhone simulator
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch --console-pty "$ID" io.github.jameel3334.tripsplit > app.log 2>&1 &
+          for i in $(seq 90); do grep -q '"currencies"' app.log && break; sleep 1; done
+          xcrun simctl io "$ID" screenshot first.png
+          for i in $(seq 60); do grep -q '"done"' app.log && break; sleep 1; done
+          xcrun simctl io "$ID" screenshot second.png
+          grep SMOKE app.log || { cat app.log; exit 1; }
+          grep -q "doesn't exist" app.log && ! grep -q 'SMOKE.*"error"' app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator
+          path: |
+            *.png
+            app.log
+            build.log

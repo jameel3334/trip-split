@@ -20,12 +20,11 @@
 <header>
   <div id="top"><h1>Trip Split</h1></div>
   <svg id="art" viewBox="0 0 400 96" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <circle cx="322" cy="24" r="17" fill="#ffb81c"/>
     <path d="M0 58Q60 14 128 46T262 34T400 44V96H0Z" fill="#1c7f86"/>
     <path d="M0 74Q90 38 180 66T400 58V96H0Z" fill="#14676f"/>
-    <g id="train"><rect x="92" y="33" width="50" height="14" rx="3" fill="#2f6fd6"/><rect x="145" y="33" width="50" height="14" rx="2" fill="#2f6fd6"/><rect x="198" y="33" width="50" height="14" rx="2" fill="#2f6fd6"/><path d="M251 47V36q0-3 3-3h30q9 0 12 14Z" fill="#c8323c"/>
-      <path d="M98 38h38M151 38h38M204 38h38M257 38h28" stroke="#fff3cf" stroke-width="5" stroke-dasharray="6 3"/></g>
-    <path id="bridge" fill="#c79a6b" fill-rule="evenodd"/>
-    <path d="M0 47.5H400" stroke="#8f6841" stroke-width="3"/>
+    <path d="M150 96Q196 84 178 76T226 63" fill="none" stroke="#ffe9b8" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
+    <path d="M226 63c-7-9-10-13-10-18a10 10 0 0 1 20 0c0 5-3 9-10 18Z" fill="#e4572e"/><circle cx="226" cy="45" r="3.6" fill="#fff"/>
   </svg>
 </header>
 <p id="note" role="status" hidden></p>
@@ -36,9 +35,6 @@
 <button id="add" hidden>Add expense</button>
 <dialog id="sheet"></dialog>
 <div id="toast" role="status" hidden></div>
-<script>
-{ let d = 'M0 48H400V96H0Z'; for (let i = 0; i < 9; i++) { const x = 6 + i * 44; d += `M${x} 96V74a18 18 0 0 1 36 0V96Z`; } document.getElementById('bridge').setAttribute('d', d); }
-</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
