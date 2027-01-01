@@ -32,7 +32,8 @@ jobs:
           ls build/Build/Products/Debug-iphonesimulator/App.app
       - name: Open it in an iPhone simulator
         run: |
-          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          # A Pro Max, which is also the size the store wants screenshots in. Folding iPhones have two screens to choose from.
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if re.fullmatch(r'iPhone \d+ Pro Max', d['name'])][-1])")
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch --console-pty "$ID" io.github.jameel3334.tripsplit > app.log 2>&1 &
@@ -40,6 +41,7 @@ jobs:
           xcrun simctl io "$ID" screenshot first.png
           for i in $(seq 60); do grep -q '"done"' app.log && break; sleep 1; done
           xcrun simctl io "$ID" screenshot second.png
+          for n in first second; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
           grep SMOKE app.log || { cat app.log; exit 1; }
           grep -q "doesn't exist" app.log && ! grep -q 'SMOKE.*"error"' app.log
       - uses: actions/upload-artifact@v4
