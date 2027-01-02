@@ -561,7 +561,7 @@ $('main').addEventListener('click', e => {
     toast(`${name(p.from)} paid ${name(p.to)}`, 'Undo', () => store.del('items', id));
   }
 });
-$('nav').addEventListener('click', e => { const t = e.target.dataset.tab; if (t) { tab = t; render(); scrollTo(0, 0); } });
+$('nav').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) { tab = t; render(); scrollTo(0, 0); } });
 $('add').onclick = () => itemSheet();
 
 // ---------- opening a trip ----------
