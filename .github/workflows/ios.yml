@@ -32,17 +32,24 @@ jobs:
           ls build/Build/Products/Debug-iphonesimulator/App.app
       - name: Open it in an iPhone simulator
         run: |
+          # The simulator sometimes stops answering, so give up on a command after three minutes and say which one it was.
+          sim() { echo "simctl $1 $3"; perl -e 'alarm 180; exec @ARGV' xcrun simctl "$@"; }
           # A Pro Max, which is also the size the store wants screenshots in. Folding iPhones have two screens to choose from.
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if re.fullmatch(r'iPhone \d+ Pro Max', d['name'])][-1])")
-          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b > /dev/null
-          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
+          sim boot "$ID" && sim bootstatus "$ID" -b | tail -1
+          sim install "$ID" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch --console-pty "$ID" io.github.jameel3334.paymeow > app.log 2>&1 &
           for i in $(seq 90); do grep -q '"currencies"' app.log && break; sleep 1; done
-          xcrun simctl io "$ID" screenshot first.png
+          sim io "$ID" screenshot first.png
           for i in $(seq 120); do grep -q '"done"' app.log && break; sleep 1; done
-          xcrun simctl io "$ID" screenshot second.png
-          for n in first second; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
+          sim io "$ID" screenshot second.png
+          # The app is still open: its text should grow when the setting changes.
+          sim ui "$ID" content_size accessibility-extra-extra-extra-large
+          for i in $(seq 40); do grep -q '"text":5[0-9]' app.log && break; sleep 1; done
+          sim io "$ID" screenshot large.png
+          for n in first second large; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
           grep SMOKE app.log || { cat app.log; exit 1; }
+          grep -q '"text":17' app.log && grep -q '"text":5[0-9]' app.log
           grep -q "doesn't exist" app.log && ! grep -q 'SMOKE.*"error"' app.log
       - uses: actions/upload-artifact@v4
         if: always()
