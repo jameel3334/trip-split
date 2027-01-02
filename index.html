@@ -19,13 +19,16 @@
 <body>
 <header>
   <div id="top"><h1>PayMeow</h1></div>
+  <div class="scene">
   <svg id="art" viewBox="0 0 400 96" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <circle cx="168" cy="38" r="17" fill="#ffb81c"/>
+    <g class="sight"><circle cx="168" cy="38" r="17" fill="#ffb81c"/></g>
     <path d="M0 58Q60 14 128 46T262 34T400 44V96H0Z" fill="#1c7f86"/>
     <path d="M0 74Q90 38 180 66T400 58V96H0Z" fill="#14676f"/>
-    <path d="M150 96Q196 84 178 76T226 63" fill="none" stroke="#ffe9b8" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
-    <path d="M226 63c-7-9-10-13-10-18a10 10 0 0 1 20 0c0 5-3 9-10 18Z" fill="#e4572e"/><circle cx="226" cy="45" r="3.6" fill="#fff"/>
+    <g class="sight"><path d="M150 96Q196 84 178 76T226 63" fill="none" stroke="#ffe9b8" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
+    <path d="M226 63c-7-9-10-13-10-18a10 10 0 0 1 20 0c0 5-3 9-10 18Z" fill="#e4572e"/><circle cx="226" cy="45" r="3.6" fill="#fff"/></g>
   </svg>
+  <button id="kitty" hidden></button>
+  </div>
 </header>
 <p id="note" role="status" hidden></p>
 <main id="main"><p class="empty">Opening…</p></main>

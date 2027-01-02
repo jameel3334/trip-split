@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { balances, settle, bags, parseAmount, money, rateOf, dustOf, CUR } from '../split.js';
 import { missing, pick } from '../rates.js';
+import { kittyFor } from '../kitty.js';
 import { TABLE } from '../currencies.js';
 
 const rates = { USD: 300, GBP: 400, CAD: 200, KWD: 1000 };
@@ -108,4 +109,13 @@ test('what counts as settled depends on the currency', () => {
   assert.equal(dustOf('USD'), 0.005); assert.equal(dustOf('JPY'), 0.5);
   assert.deepEqual(settle({ a: 0.4, b: -0.4 }, dustOf('JPY')), []); assert.equal(settle({ a: 0.4, b: -0.4 }, dustOf('USD')).length, 1);
   assert.equal(money(1234.5, 'JPY'), '¥1,235'); assert.equal(CUR.EUR.sign, '€');
+});
+test('the kitty is thin while you are owed money, and fatter with every payment', () => {
+  const on = { started: true }, k = v => kittyFor(v, 'USD', on);
+  const fat = [2000, 400, 200, 80, 20, 1].map(v => k(v).fat);
+  assert.deepEqual(fat, [...fat].sort((a, b) => a - b)); assert.equal(new Set(fat).size, 6);
+  assert.equal(k(2000).mood, 'starving'); assert.equal(k(1).mood, 'happy');
+  assert.deepEqual(kittyFor(0, 'USD', { settled: true, started: true }), { mood: 'full', fat: 1 });
+  assert.equal(k(-50).mood, 'sorry'); assert.equal(kittyFor(0, 'USD', { settled: true, started: false }).mood, 'new');
+  assert.equal(kittyFor(2000 * TABLE.JPY[3], 'JPY', on).mood, 'starving'); assert.equal(kittyFor(200, 'JPY', on).mood, 'happy');
 });

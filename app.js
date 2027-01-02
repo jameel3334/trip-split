@@ -3,6 +3,7 @@ import { shared, newId, openTrip } from './store.js';
 import { fetchRates, newestRates, missing } from './rates.js';
 import { canScan, scan } from './scan.js';
 import { native, canShare, share, buzz, onLink } from './native.js';
+import { kittyFor, drawKitty, SAYS } from './kitty.js';
 import config from './config.js';
 
 const $ = id => document.getElementById(id);
@@ -420,7 +421,7 @@ const screens = {
 };
 
 const top = html => { $('top').innerHTML = html; };
-function chrome(on) { $('nav').hidden = !on; $('add').hidden = !on || tab !== 'items' || data.people.length < 1; }
+function chrome(on) { $('kitty').hidden = !on; $('nav').hidden = !on; $('add').hidden = !on || tab !== 'items' || data.people.length < 1; }
 
 // ---------- trips opened on this phone ----------
 function trips() {
@@ -499,12 +500,27 @@ function whoAreYou() {
   $('main').innerHTML = people().map(p => `<button class="row" data-me="${esc(p.id)}"><span><b>${esc(p.name)}</b></span></button>`).join('') + '<button class="plain wide" data-do="joinNew">I\'m not listed</button><button class="link wide" data-do="home">All trips</button>';
 }
 
+// Draws the kitty only when it has changed, so its little jump isn't cut short by the next update from the server.
+let kittyWas = {};
+function showKitty(v, settled) {
+  const k = kittyFor(v, base(), { settled, started: data.items.some(i => kindOf(i) !== 'bag') }), who = tripId + me().id, el = $('kitty');
+  if (kittyWas.who === who && kittyWas.mood === k.mood && kittyWas.fat === k.fat) return;
+  const fed = kittyWas.who === who && k.fat > kittyWas.fat && kittyWas.mood !== 'new';
+  kittyWas = { ...k, who };
+  el.className = '';
+  el.innerHTML = `<span>${esc(SAYS[k.mood])}</span>${drawKitty(k)}`;
+  el.setAttribute('aria-label', `${SAYS[k.mood]} Your kitty. Opens Settle up.`);
+  if (fed) { void el.offsetWidth; el.className = 'fed'; }
+}
+$('kitty').onclick = () => { tab = 'settle'; render(); scrollTo(0, 0); };
+
 function render() {
   if (!data?.trip) return;
   document.title = data.trip.name;
   if (naming || !me()) return whoAreYou();
   const v = balances(data.items, rates())[me().id] || 0, z = Math.abs(v) < dustOf(base()), usd = alsoBase(Math.abs(v), me());
   top(`<h1>${esc(data.trip.name)}</h1><p class="big">${z ? 'All settled' : esc(inOwn(Math.abs(v), me()))}</p><p>${z ? `Nothing to pay, ${esc(me().name)}` : v > 0 ? `${esc(me().name)}, you get this back` : `${esc(me().name)}, you owe this`}${!z && usd ? ` (${esc(usd)})` : ''}</p>`);
+  showKitty(v, z);
   $('main').innerHTML = screens[tab]();
   chrome(true);
   for (const b of $('nav').children) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
