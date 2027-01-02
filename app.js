@@ -181,7 +181,7 @@ function itemSheet(old) {
   if (old) $('del').onclick = () => { sheet.close(); removeItem(old); };
   if (canScan) {
     const before = $('scanNote').textContent;
-    const ask = on => { $('ask').hidden = !on; $('scan').hidden = on; $('scanNote').textContent = on ? "To fill this in, Tripkitty sends your photo to Google's Gemini AI. Google may keep it and use it to improve its products. Don't scan anything private. You can stop this at any time under About." : before; };
+    const ask = on => { $('ask').hidden = !on; $('scan').hidden = on; $('scanNote').textContent = on ? "To fill this in, PayMeow sends your photo to Google's Gemini AI. Google may keep it and use it to improve its products. Don't scan anything private. You can stop this at any time under About." : before; };
     $('scan').onclick = () => mem.get('scanOk') ? $('photo').click() : ask(true);
     $('scanYes').onclick = () => { mem.set('scanOk', '1'); ask(false); $('photo').click(); };
     $('scanNo').onclick = () => ask(false);
@@ -454,9 +454,9 @@ function leave() { store?.close(); store = data = null; tripId = ''; naming = fa
 
 function welcome(problem) {
   leave(); chrome(false);
-  document.title = 'Tripkitty';
+  document.title = 'PayMeow';
   const mine = trips(), cur = guessCur();
-  top('<h1>Tripkitty</h1><p class="big">Split the trip,<br>not the friendship</p>');
+  top('<h1>PayMeow</h1><p class="big">Pay me now</p><p>Split trip costs with friends</p>');
   $('main').innerHTML = `${problem ? `<p class="err" role="alert">${esc(problem)}</p>` : ''}
     ${mine.length ? `<h2>Your trips</h2>${mine.map(t => `<div class="row"><button class="open" data-trip="${esc(t.id)}"><b>${esc(t.name || 'Earlier trip')}</b></button><button class="link soft" data-forget="${esc(t.id)}" aria-label="Remove ${esc(t.name || 'earlier trip')} from this list">Remove</button></div>`).join('')}` : ''}
     <form id="start"><h2>Start a trip</h2>
@@ -565,7 +565,7 @@ async function go(id, first = 'items') {
   tripId = id; tab = first; mem.set('last', id);
   if (sheet.open) sheet.close();
   showUrl(); chrome(false);
-  top('<h1>Tripkitty</h1>');
+  top('<h1>PayMeow</h1>');
   $('main').innerHTML = '<p class="empty">Opening your trip…</p><button class="plain wide" data-do="home">All trips</button>';
   slow = setTimeout(() => { if (!data?.trip) note('Still trying to reach the trip. Check your connection.'); }, 8000);
   try {
