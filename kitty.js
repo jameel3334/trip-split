@@ -1,4 +1,4 @@
-// The kitty in the header. It gets thin and hungry while friends owe you money, and fat and happy once they have paid.
+// The kitty in the header. It gets thin and hungry while you are owed money, and fat and happy once it is paid.
 import { rateOf } from './split.js';
 
 // How a kitty is doing, from a balance kept in the base currency (see balances in split.js).
@@ -22,7 +22,7 @@ export const SAYS = {
   peckish: 'I could eat…',
   hungry: 'My tummy is rumbling',
   starving: 'So hungry… feed me?',
-  sorry: 'Let’s pay our friends back',
+  sorry: 'Let’s pay everyone back',
 };
 
 const INK = '#0b4f6c', FUR = '#fff3df', SHADE = '#f0d9b5', HOT = '#e4572e', GOLD = '#ffb81c';

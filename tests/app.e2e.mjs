@@ -134,7 +134,7 @@ const tests = {
     const wide = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.equal(wide, 0);
     await tab(a, 'group'); await a.click('[data-do=switchMe]'); assert.ok(await a.locator('#kitty').isHidden());
     await a.click('[data-me] >> text=Ben'); await spend(a, '30000', 'Dinner'); await see(a, 'Dinner');
-    await tab(a, 'group'); await a.click('[data-do=switchMe]'); await a.click('[data-me] >> text=Ana'); await says('pay our friends back'); await a.setViewportSize({ width: 320, height: 640 }); await shot(a, 'kitty-sorry');
+    await tab(a, 'group'); await a.click('[data-do=switchMe]'); await a.click('[data-me] >> text=Ana'); await says('pay everyone back'); await a.setViewportSize({ width: 320, height: 640 }); await shot(a, 'kitty-sorry');
     return [a];
   },
   async 'a receipt photo is only sent after the person agrees'() {
