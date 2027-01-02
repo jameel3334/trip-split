@@ -40,10 +40,10 @@ With a Mac instead: run `npm ci --legacy-peer-deps && npm run ios`, open `ios/Ap
 ## Store listing (draft)
 
 - **Name:** PayMeow: Pay Me Now
-- **Subtitle:** Split trip costs with friends
+- **Subtitle:** Split group trip costs
 - **Category:** Travel. Second: Finance.
-- **Description:** PayMeow keeps track of who owes what. It doesn't move money itself. Share the costs of a trip without the awkward maths. Add what you paid, in any currency, and see who owes whom in everyone's own money. Send friends a link and they join without an account, on any phone. It works with no signal and syncs later. Keep track of cash, loans and paybacks, and settle up in the fewest payments.
-- **Keywords:** split,expenses,group,travel,bill,currency,holiday,friends,settle,cash,budget
+- **Description:** PayMeow keeps track of who owes what. It doesn't move money itself. Share the costs of a trip without the awkward maths. Add what you paid, in any currency, and see who owes whom in everyone's own money. Send the group a link and everyone joins without an account, on any phone. It works with no signal and syncs later. Keep track of cash, loans and paybacks, and settle up in the fewest payments.
+- **Keywords:** split,expenses,group,travel,bill,currency,holiday,family,settle,cash,budget
 - **Support URL:** https://github.com/jameel3334/trip-split/issues
 - **Privacy policy URL:** https://jameel3334.github.io/trip-split/privacy.html
 - **Screenshots:** required for the 6.9 inch iPhone. The app is iPhone only, so none are needed for iPad.

@@ -28,7 +28,7 @@ function guessCur() {
 
 let tripId = new URLSearchParams(location.search).get('t') || '';
 let data = null, store = null, tab = 'items', naming = false;
-// Friends need a web address. Inside the iPhone app the page itself doesn't have one.
+// Other people need a web address. Inside the iPhone app the page itself doesn't have one.
 const tripLink = () => { const u = new URL(native ? config.site : location.href); u.search = '?t=' + tripId; u.hash = ''; return u.href; };
 const showUrl = () => history.replaceState(null, '', location.pathname + (tripId ? '?t=' + tripId : ''));
 
@@ -277,10 +277,10 @@ function addToPast(id, who, which) {
 
 function personSheet(p, done) {
   const past = pastFor(p?.id, 'all').length, exact = data.items.filter(i => i.split && !(p?.id in i.split)).length;
-  // Only someone adding a friend starts on "all", so nobody changes old expenses just by joining or by fixing a name.
+  // Only someone adding a person starts on "all", so nobody changes old expenses just by joining or by fixing a name.
   const start = p || done ? 'none' : 'all';
   const used = p && data.items.some(i => i.payer === p.id || p.id in shares(i));
-  const f = openSheet(p ? 'Edit person' : 'Add a friend', `
+  const f = openSheet(p ? 'Edit person' : 'Add a person', `
     <label for="pname">Name</label><input id="pname" maxlength="40" autocomplete="off" value="${esc(p?.name)}">
     <label for="pcur">Their currency</label><select id="pcur">${curNames(p?.cur || me()?.cur || base())}</select>
     ${past ? `<fieldset><legend>Add to past expenses?</legend><div class="chips">${[['all', 'All of them'], ['everyone', 'Ones everyone shared'], ['none', 'No, only new ones']].map(([v, l]) => `<label><input type="radio" name="past" value="${v}"${v === start ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset><p class="soft" id="pastNote" role="status"></p>` : ''}
@@ -380,7 +380,7 @@ function bothWays(p) {
 const screens = {
   items() {
     const shown = data.items.filter(i => kindOf(i) !== 'bag');
-    if (!shown.length) return `<p class="empty">No expenses yet.<br>${data.people.length < 2 ? 'Add your friends in Group, then add the first one.' : 'Add the first one below.'}</p>`;
+    if (!shown.length) return `<p class="empty">No expenses yet.<br>${data.people.length < 2 ? 'Add everyone in Group, then add the first one.' : 'Add the first one below.'}</p>`;
     const list = shown.sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at), mine = me()?.id;
     let day = null;
     return '<p class="soft">Tap an expense to change it. Everyone\'s balance updates.</p>' + list.map(i => {
@@ -408,9 +408,9 @@ const screens = {
   },
   group() {
     const link = tripLink();
-    return `<h2>Friends</h2>${people().map(p => `<button class="row" data-person="${esc(p.id)}"><span><b>${esc(p.name)}${p.id === me()?.id ? ' (you)' : ''}</b><small>${esc(CUR[p.cur]?.name)}</small></span><span class="amt soft">Edit</span></button>`).join('')}
-      <button class="plain wide" data-do="addPerson">Add a friend</button>
-      ${shared ? `<h2>Invite</h2><p class="soft">Friends open the link and tap their name. Anyone with the link can see and change this trip, so only send it to your group.</p><p class="btns">${sends(invite(), 'shareLink')} <button class="plain" data-do="copyLink">Copy link</button></p>
+    return `<h2>People</h2>${people().map(p => `<button class="row" data-person="${esc(p.id)}"><span><b>${esc(p.name)}${p.id === me()?.id ? ' (you)' : ''}</b><small>${esc(CUR[p.cur]?.name)}</small></span><span class="amt soft">Edit</span></button>`).join('')}
+      <button class="plain wide" data-do="addPerson">Add a person</button>
+      ${shared ? `<h2>Invite</h2><p class="soft">Everyone opens the link and taps their own name. Anyone with the link can see and change this trip, so only send it to your group.</p><p class="btns">${sends(invite(), 'shareLink')} <button class="plain" data-do="copyLink">Copy link</button></p>
       ${native ? '' : `<p class="soft">To keep it like an app: on iPhone, open the link in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome, tap the menu, then Add to Home screen.</p>`}` : ''}
       <h2>Exchange rates</h2><p class="soft">What people owe is kept in ${base()}. ${rates().fixed ? 'Your own rates, used for every expense.' : rates().asOf ? `Daily market rates, latest from ${esc(dayName(rates().asOf))}. Each expense uses the rate for its own day. Your bank or card may charge a little more.` : 'Starting rates. Daily rates load when you are online.'}</p>${inUse().filter(c => c !== home()).map(c => { const [one, to, v] = pair(c); return `<div class="row"><span>1 ${one}</span><span class="amt">${esc(CUR[to].sign)}${rateText(v)}</span></div>`; }).join('')}
       <button class="plain wide" data-do="rates">${rates().fixed ? 'Change your rates' : 'Set your own rates'}</button>${rates().fixed ? '<button class="plain wide" data-do="dailyRates">Use daily rates</button>' : ''}
@@ -456,7 +456,7 @@ function welcome(problem) {
   leave(); chrome(false);
   document.title = 'PayMeow';
   const mine = trips(), cur = guessCur();
-  top('<h1>PayMeow</h1><p class="big">Pay me now</p><p>Split trip costs with friends</p>');
+  top('<h1>PayMeow</h1><p class="big">Pay me now</p><p>Split group trip costs</p>');
   $('main').innerHTML = `${problem ? `<p class="err" role="alert">${esc(problem)}</p>` : ''}
     ${mine.length ? `<h2>Your trips</h2>${mine.map(t => `<div class="row"><button class="open" data-trip="${esc(t.id)}"><b>${esc(t.name || 'Earlier trip')}</b></button><button class="link soft" data-forget="${esc(t.id)}" aria-label="Remove ${esc(t.name || 'earlier trip')} from this list">Remove</button></div>`).join('')}` : ''}
     <form id="start"><h2>Start a trip</h2>
@@ -466,7 +466,7 @@ function welcome(problem) {
     <label for="mycur">Your own currency</label><select id="mycur">${curNames(cur)}</select>
     <p class="soft" id="keeps"></p>
     <p class="err" role="alert"></p><button class="main">Start trip</button></form>
-    ${shared ? '<form id="join"><h2>Joining a friend?</h2><label for="link">Paste the trip link</label><input id="link" autocomplete="off" inputmode="url"><p class="err" role="alert"></p><button class="plain wide">Open trip</button></form>' : ''}
+    ${shared ? '<form id="join"><h2>Joining a trip?</h2><label for="link">Paste the trip link</label><input id="link" autocomplete="off" inputmode="url"><p class="err" role="alert"></p><button class="plain wide">Open trip</button></form>' : ''}
     ${about()}`;
   const f = $('start'), say = () => { $('keeps').textContent = `What people owe is kept in ${f.mycur.value}, so a debt doesn't change when exchange rates move. You can change this until the first expense.`; };
   f.addEventListener('change', say); say();
@@ -513,7 +513,7 @@ function render() {
 const actions = {
   addPerson: () => personSheet(),
   addCash: () => bagSheet(me().id),
-  lend: () => data.people.length < 2 ? toast('Add a friend in Group first.') : lendSheet(),
+  lend: () => data.people.length < 2 ? toast('Add a person in Group first.') : lendSheet(),
   joinNew: () => personSheet(null, id => { mem.set('me:' + tripId, id); naming = false; }),
   copyLink: () => copy(tripLink()),
   copySummary: () => copy(summary()),
@@ -578,7 +578,7 @@ async function go(id, first = 'items') {
           const had = data?.trip;
           forgetTrip(id);
           if (sheet.open) sheet.close();
-          return welcome(had ? 'This trip was deleted.' : "That trip doesn't exist, or someone deleted it. If you have a link, ask your friend to send it again.");
+          return welcome(had ? 'This trip was deleted.' : "That trip doesn't exist, or someone deleted it. If you have a link, ask for it to be sent again.");
         }
         creating = '';
         rememberTrip(id, d.trip.name);
@@ -600,6 +600,6 @@ addEventListener('offline', () => data && shared && note("You're offline. Change
 addEventListener('online', () => data && shared && !data.pending && note(''));
 
 const ok = id => /^[a-z0-9]{20,40}$/.test(id || ''), start = tripId || mem.get('last');
-if (ok(start)) go(start); else welcome(tripId ? "That trip link isn't complete. Ask your friend to send it again." : '');
+if (ok(start)) go(start); else welcome(tripId ? "That trip link isn't complete. Ask for it to be sent again." : '');
 onLink(url => { const id = linkId(url); if (id && id !== tripId) go(id); });
 if (!native && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(console.error);
