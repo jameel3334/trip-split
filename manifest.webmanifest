@@ -1,7 +1,7 @@
 {
-  "name": "Tripkitty",
-  "short_name": "Tripkitty",
-  "description": "Split trip expenses with friends",
+  "name": "PayMeow",
+  "short_name": "PayMeow",
+  "description": "Split group trip expenses",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#0b4f6c",

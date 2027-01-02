@@ -118,7 +118,7 @@ const tests = {
     await spend(a, '10', 'Coffee'); await tab(a, 'settle'); await see(a, 'Rs 1,250 (US$5.00)');
     return [a];
   },
-  async 'friends tap what they had on a restaurant bill, each on their own phone'() {
+  async 'people tap what they had on a restaurant bill, each on their own phone'() {
     const a = await phone(), b = await phone();
     await a.goto(site); await start(a, 'New York', 'USD', 'Ana', 'USD');
     await b.goto(a.url()); await b.click('[data-do=joinNew]'); await b.fill('#pname', 'Ben'); await b.selectOption('#pcur', 'USD'); await b.click('#sheet .main');
@@ -175,7 +175,7 @@ const tests = {
     await a.click('[data-do=shareLink]');
     const text = (await a.evaluate(() => window.sent))[0];
     assert.match(text, /https:\/\/jameel3334\.github\.io\/trip-split\/\?t=[a-z0-9]{24}$/);
-    await a.click('[data-do=home]'); await a.evaluate(t => window.openLink('tripkitty://open?t=' + t.split('t=').pop()), text); await see(a, 'All settled');
+    await a.click('[data-do=home]'); await a.evaluate(t => window.openLink('paymeow://open?t=' + t.split('t=').pop()), text); await see(a, 'All settled');
     await a.click('#add'); assert.equal(await a.locator('#scan').count(), 0);
     return [a];
   },

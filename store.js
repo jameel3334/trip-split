@@ -47,7 +47,7 @@ async function openShared(id, on) {
   // These promises only finish once the server answers, so never wait for them: offline, that could be hours.
   return {
     put: (col, key, data) => { fs.setDoc(at(col, key), data).catch(on.error); },
-    // Says whether someone had one item on a bill, touching nothing else, so friends can all tap at once.
+    // Says whether someone had one item on a bill, touching nothing else, so everyone can tap at once.
     claim: (key, line, who, had) => { fs.updateDoc(at('items', key), { [`lines.${line}.by.${who}`]: had ? true : fs.deleteField() }).catch(on.error); },
     // Adds to the trip's rates without touching what another phone is saving.
     mergeRates: rates => { fs.setDoc(root, { rates }, { merge: true }).catch(on.error); },
