@@ -144,7 +144,8 @@ const tests = {
     const a = await phone(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '53px'; }));
     await a.setViewportSize({ width: 375, height: 667 });
     const fits = async where => {
-      const out = await a.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && !e.closest('svg,option,select') && !['absolute'].includes(getComputedStyle(e).position))
+      // The kitty's speech bubble has an arrow that sticks out on purpose.
+      const out = await a.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && !e.closest('svg,option,select,#kitty span') && !['absolute'].includes(getComputedStyle(e).position))
         .filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) || !['INPUT', 'DIALOG'].includes(e.tagName) && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 2; }).map(e => `${e.tagName} ${e.textContent.slice(0, 30)} ${Math.round(e.getBoundingClientRect().right)} ${e.scrollWidth}>${e.clientWidth}`));
       await shot(a, `large-${where}`);
       assert.deepEqual(out, [], where);
