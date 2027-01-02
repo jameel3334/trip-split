@@ -117,6 +117,26 @@ const tests = {
     await spend(a, '10', 'Coffee'); await tab(a, 'settle'); await see(a, 'Rs 1,250 (US$5.00)');
     return [a];
   },
+  async 'the kitty goes hungry while you are owed money, and gets fat once it is paid'() {
+    const a = await phone(), says = text => see(a, text);
+    await a.goto(site); assert.ok(await a.locator('#kitty').isHidden());
+    await start(a, 'Galle', 'LKR', 'Ana', 'USD'); await says('Ready for the trip!');
+    await a.click('[data-do=addPerson]'); await a.fill('#pname', 'Ben'); await a.selectOption('#pcur', 'USD'); await a.click('#sheet .main');
+    await spend(a, '480000', 'Villa'); await says('So hungry'); await a.waitForTimeout(300); await shot(a, 'kitty-hungry');
+    const part = async (usd, text, name) => {
+      await tab(a, 'cash'); await a.click('[data-do=lend]'); await a.selectOption('#cur', 'USD'); await a.fill('#amount', usd);
+      await a.locator('#sheet fieldset').nth(0).getByLabel('Ben').check(); await a.locator('#sheet fieldset').nth(1).getByLabel('Ana').check(); await a.click('#sheet .main');
+      await says(text); await a.waitForTimeout(1000); await tab(a, 'items'); await shot(a, name);
+    };
+    await part('720', 'I could eat', 'kitty-peckish');
+    await a.click('#kitty'); await a.click('[data-pay]'); await says('stuffed'); await see(a, 'Everyone is settled up');
+    assert.equal(await a.locator('#kitty.fed').count(), 1); await a.waitForTimeout(1000); await shot(a, 'kitty-full');
+    const wide = await a.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.equal(wide, 0);
+    await tab(a, 'group'); await a.click('[data-do=switchMe]'); assert.ok(await a.locator('#kitty').isHidden());
+    await a.click('[data-me] >> text=Ben'); await spend(a, '30000', 'Dinner'); await see(a, 'Dinner');
+    await tab(a, 'group'); await a.click('[data-do=switchMe]'); await a.click('[data-me] >> text=Ana'); await says('pay our friends back'); await a.setViewportSize({ width: 320, height: 640 }); await shot(a, 'kitty-sorry');
+    return [a];
+  },
   async 'a receipt photo is only sent after the person agrees'() {
     const a = await phone(); await a.goto(site); await start(a, 'Rome', 'EUR', 'Ana', 'EUR'); await tab(a, 'items'); await a.click('#add');
     await a.click('#scan'); await see(a, 'Agree and choose a photo'); await shot(a, 'consent');
