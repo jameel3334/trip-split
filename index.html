@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Trip Split</title>
+<title>PayMeow</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Split trip expenses with friends">
+<meta name="description" content="Split group trip expenses">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b4f6c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Trip Split">
+<meta name="apple-mobile-web-app-title" content="PayMeow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/180.png">
 <link rel="icon" href="icons/192.png">
@@ -18,27 +18,30 @@
 </head>
 <body>
 <header>
-  <div id="top"><h1>Trip Split</h1></div>
+  <div id="top"><h1>PayMeow</h1></div>
+  <div class="scene">
   <svg id="art" viewBox="0 0 400 96" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <g class="sight"><circle cx="168" cy="38" r="17" fill="#ffb81c"/></g>
     <path d="M0 58Q60 14 128 46T262 34T400 44V96H0Z" fill="#1c7f86"/>
     <path d="M0 74Q90 38 180 66T400 58V96H0Z" fill="#14676f"/>
-    <g id="train"><rect x="92" y="33" width="50" height="14" rx="3" fill="#2f6fd6"/><rect x="145" y="33" width="50" height="14" rx="2" fill="#2f6fd6"/><rect x="198" y="33" width="50" height="14" rx="2" fill="#2f6fd6"/><path d="M251 47V36q0-3 3-3h30q9 0 12 14Z" fill="#c8323c"/>
-      <path d="M98 38h38M151 38h38M204 38h38M257 38h28" stroke="#fff3cf" stroke-width="5" stroke-dasharray="6 3"/></g>
-    <path id="bridge" fill="#c79a6b" fill-rule="evenodd"/>
-    <path d="M0 47.5H400" stroke="#8f6841" stroke-width="3"/>
+    <g class="sight"><path d="M150 96Q196 84 178 76T226 63" fill="none" stroke="#ffe9b8" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>
+    <path d="M226 63c-7-9-10-13-10-18a10 10 0 0 1 20 0c0 5-3 9-10 18Z" fill="#e4572e"/><circle cx="226" cy="45" r="3.6" fill="#fff"/></g>
   </svg>
+  <button id="kitty" hidden></button>
+  </div>
 </header>
 <p id="note" role="status" hidden></p>
 <main id="main"><p class="empty">Opening…</p></main>
 <nav id="nav" hidden>
-  <button data-tab="items">Expenses</button><button data-tab="settle">Settle up</button><button data-tab="cash">Cash</button><button data-tab="group">Group</button>
+  <button data-tab="items"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9.5 8h5M9.5 12h5"/></svg>Expenses</button>
+  <button data-tab="settle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5M20 16H5M8.5 12.5 5 16l3.5 3.5"/></svg>Settle up</button>
+  <button data-tab="cash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 12h.01M18 12h.01"/></svg>Cash</button>
+  <button data-tab="group"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2.1.8 3.5 2.7 3.5 5.5"/></svg>Group</button>
 </nav>
 <button id="add" hidden>Add expense</button>
+<i id="em" aria-hidden="true"></i>
 <dialog id="sheet"></dialog>
 <div id="toast" role="status" hidden></div>
-<script>
-{ let d = 'M0 48H400V96H0Z'; for (let i = 0; i < 9; i++) { const x = 6 + i * 44; d += `M${x} 96V74a18 18 0 0 1 36 0V96Z`; } document.getElementById('bridge').setAttribute('d', d); }
-</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

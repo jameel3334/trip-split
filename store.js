@@ -1,6 +1,7 @@
 // Where a trip is kept. With Firebase set up it is shared and works offline;
 // without it, the trip stays in this browser so the app can still be tried out.
 import config from './config.js';
+import { native } from './native.js';
 
 export const shared = !!config.firebase;
 export const newId = (n = 24) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x & 31]).join('');
@@ -9,7 +10,7 @@ let fb;
 async function firebase() {
   if (fb) return fb;
   const [{ initializeApp }, fs] = await Promise.all([import('./vendor/firebase-app.js'), import('./vendor/firebase-firestore.js')]);
-  const app = initializeApp(config.firebase);
+  const app = initializeApp(native && config.iosAppId ? { ...config.firebase, appId: config.iosAppId } : config.firebase);
   let db;
   try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
   catch { db = fs.getFirestore(app); }
@@ -38,7 +39,7 @@ async function openShared(id, on) {
       offline: all.some(s => s.metadata.fromCache),
     });
   };
-  const watch = (key, ref) => fs.onSnapshot(ref, { includeMetadataChanges: true }, s => { got[key] = s; tell(); }, on.error);
+  const stops = [], watch = (key, ref) => stops.push(fs.onSnapshot(ref, { includeMetadataChanges: true }, s => { got[key] = s; tell(); }, on.error));
   watch('trip', root);
   watch('people', fs.collection(root, 'people'));
   watch('items', fs.collection(root, 'items'));
@@ -46,9 +47,17 @@ async function openShared(id, on) {
   // These promises only finish once the server answers, so never wait for them: offline, that could be hours.
   return {
     put: (col, key, data) => { fs.setDoc(at(col, key), data).catch(on.error); },
+    // Says whether someone had one item on a bill, touching nothing else, so everyone can tap at once.
+    claim: (key, line, who, had) => { fs.updateDoc(at('items', key), { [`lines.${line}.by.${who}`]: had ? true : fs.deleteField() }).catch(on.error); },
     // Adds to the trip's rates without touching what another phone is saving.
     mergeRates: rates => { fs.setDoc(root, { rates }, { merge: true }).catch(on.error); },
     del: (col, key) => { fs.deleteDoc(at(col, key)).catch(on.error); },
+    // Resolves once the server has deleted everything. The trip itself goes last, so a half-finished delete can be tried again.
+    async deleteTrip({ people, items }) {
+      const refs = [...items.map(i => at('items', i.id)), ...people.map(p => at('people', p.id)), root];
+      while (refs.length) { const b = fs.writeBatch(db); for (const r of refs.splice(0, 400)) b.delete(r); await b.commit(); }
+    },
+    close: () => stops.forEach(f => f()),
   };
 }
 
@@ -58,11 +67,15 @@ function openLocal(id, on) {
   const list = o => Object.entries(o).map(([id, v]) => ({ ...v, id }));
   const tell = () => { const d = read(); on.data({ trip: d.trip, people: list(d.people), items: list(d.items), pending: false, offline: false }); };
   const change = f => { try { const d = read(); f(d); localStorage.setItem(key, JSON.stringify(d)); tell(); } catch (e) { on.error(e); } };
-  addEventListener('storage', e => e.key === key && tell());
+  const other = e => e.key === key && tell();
+  addEventListener('storage', other);
   queueMicrotask(tell);
   return {
     put: (col, k, v) => change(d => { col === 'trip' ? d.trip = v : d[col][k] = v; }),
-    mergeRates: r => change(d => { d.trip.rates = { ...d.trip.rates, ...r, days: { ...d.trip.rates.days, ...r.days } }; }),
+    claim: (k, line, who, had) => change(d => { const l = d.items[k]?.lines?.[line]; if (!l) return; l.by ||= {}; if (had) l.by[who] = true; else delete l.by[who]; }),
+    mergeRates: r => change(d => { d.trip.rates = { ...d.trip.rates, ...r, days: Object.entries(r.days || {}).reduce((all, [day, v]) => ({ ...all, [day]: { ...all[day], ...v } }), d.trip.rates.days || {}) }; }),
     del: (col, k) => change(d => { delete d[col][k]; }),
+    deleteTrip: async () => localStorage.removeItem(key),
+    close: () => removeEventListener('storage', other),
   };
 }
