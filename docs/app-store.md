@@ -1,11 +1,11 @@
-# Putting Trip Split on the App Store
+# Putting PayMeow on the App Store
 
 The iPhone app is the web app in this repository, packed with [Capacitor](https://capacitorjs.com). Change the web files as usual, then run `npm run ios` to copy them in.
 
 ## Before the first upload
 
 1. **Publish the database rules.** In Firebase, open Firestore Database > Rules, paste `firestore.rules` and publish. Until then, only LKR, USD, CAD, GBP and KWD can be saved, and trips can't be deleted.
-2. **Settle the name and bundle ID.** The name shown is in `ios/App/App/Info.plist` and `capacitor.config.json`. The bundle ID is `io.github.jameel3334.tripsplit`. Apple never lets it change after the first upload.
+2. **Check the bundle ID.** The name PayMeow is in `ios/App/App/Info.plist` and `capacitor.config.json`. The bundle ID is `io.github.jameel3334.paymeow`. Apple never lets it change after the first upload.
 3. **Turn on receipt scanning in the iPhone app** (optional, it is hidden until then):
    1. In Firebase > Project settings, add an **Apple app** with the bundle ID.
    2. Put its App ID in `iosAppId` in `config.js`.
@@ -39,9 +39,10 @@ With a Mac instead: run `npm ci --legacy-peer-deps && npm run ios`, open `ios/Ap
 
 ## Store listing (draft)
 
-- **Subtitle:** Shared travel costs, any currency
+- **Name:** PayMeow: Pay Me Now
+- **Subtitle:** Split trip costs with friends
 - **Category:** Travel. Second: Finance.
-- **Description:** Share the costs of a trip without the awkward maths. Add what you paid, in any currency, and see who owes whom in everyone's own money. Send friends a link and they join without an account, on any phone. It works with no signal and syncs later. Keep track of cash, loans and paybacks, and settle up in the fewest payments.
+- **Description:** PayMeow keeps track of who owes what. It doesn't move money itself. Share the costs of a trip without the awkward maths. Add what you paid, in any currency, and see who owes whom in everyone's own money. Send friends a link and they join without an account, on any phone. It works with no signal and syncs later. Keep track of cash, loans and paybacks, and settle up in the fewest payments.
 - **Keywords:** split,expenses,group,travel,bill,currency,holiday,friends,settle,cash,budget
 - **Support URL:** https://github.com/jameel3334/trip-split/issues
 - **Privacy policy URL:** https://jameel3334.github.io/trip-split/privacy.html
@@ -54,5 +55,5 @@ Not used for tracking, and not linked to an identity. All for app functionality:
 
 ## Known limits
 
-- Trip links open the website. To make them open the app directly, the site needs its own domain, because Apple looks for a file at the root of the address. `tripsplit://open?t=...` already works.
+- Trip links open the website. To make them open the app directly, the site needs its own domain, because Apple looks for a file at the root of the address. `paymeow://open?t=...` already works.
 - `package.json` installs `@capacitor-firebase/app-check` under the name `capacitor-firebase-app-check`. Under its own name, Xcode confuses its folder with a Google package that is also called `app-check`.

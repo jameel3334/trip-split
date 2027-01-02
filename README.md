@@ -1,4 +1,4 @@
-# Trip Split
+# PayMeow
 
 An app for splitting trip expenses with friends, anywhere. It works offline, handles every major currency, and needs no accounts.
 It runs as a web page and as an iPhone app, from the same files. See [docs/app-store.md](docs/app-store.md) for the iPhone app.

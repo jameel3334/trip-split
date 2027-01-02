@@ -156,7 +156,7 @@ const tests = {
     await a.click('[data-do=shareLink]');
     const text = (await a.evaluate(() => window.sent))[0];
     assert.match(text, /https:\/\/jameel3334\.github\.io\/trip-split\/\?t=[a-z0-9]{24}$/);
-    await a.click('[data-do=home]'); await a.evaluate(t => window.openLink('tripsplit://open?t=' + t.split('t=').pop()), text); await see(a, 'All settled');
+    await a.click('[data-do=home]'); await a.evaluate(t => window.openLink('paymeow://open?t=' + t.split('t=').pop()), text); await see(a, 'All settled');
     await a.click('#add'); assert.equal(await a.locator('#scan').count(), 0);
     return [a];
   },
