@@ -140,6 +140,26 @@ const tests = {
     await a.click('#add'); assert.equal(await a.locator('#scan').count(), 0);
     return [a];
   },
+  async 'every screen fits and works at the largest iPhone text size'() {
+    const a = await phone(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '53px'; }));
+    await a.setViewportSize({ width: 375, height: 667 });
+    const fits = async where => {
+      const out = await a.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && !e.closest('svg,option,select') && !['absolute'].includes(getComputedStyle(e).position))
+        .filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.right > innerWidth + 1 || b.left < -1) || !['INPUT', 'DIALOG'].includes(e.tagName) && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 2; }).map(e => `${e.tagName} ${e.textContent.slice(0, 30)} ${Math.round(e.getBoundingClientRect().right)} ${e.scrollWidth}>${e.clientWidth}`));
+      await shot(a, `large-${where}`);
+      assert.deepEqual(out, [], where);
+    };
+    await a.goto(site); await fits('start');
+    await start(a, 'Chiang Mai', 'THB', 'Ana', 'LKR'); await fits('group');
+    await a.click('[data-do=addPerson]'); await a.fill('#pname', 'Bartholomew'); await fits('person'); await a.click('#sheet .main');
+    await tab(a, 'items'); await a.click('#add'); await a.fill('#amount', '128000'); await a.fill('#what', 'Night market'); await a.click('#mode'); await fits('expense'); await a.click('#mode'); await a.click('#sheet .main');
+    await see(a, 'Night market'); await fits('items');
+    const [add, nav] = [await a.locator('#add').boundingBox(), await a.locator('nav').boundingBox()];
+    assert.ok(add.y + add.height <= nav.y, 'the button covers the tabs');
+    await tab(a, 'settle'); await fits('settle'); await tab(a, 'cash'); await fits('cash');
+    await a.click('[data-do=addCash]'); await fits('bag');
+    return [a];
+  },
 };
 let bad = 0;
 await Promise.all(Object.entries(tests).map(async ([name, f]) => {

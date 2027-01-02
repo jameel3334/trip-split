@@ -41,8 +41,13 @@ jobs:
           xcrun simctl io "$ID" screenshot first.png
           for i in $(seq 120); do grep -q '"done"' app.log && break; sleep 1; done
           xcrun simctl io "$ID" screenshot second.png
-          for n in first second; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
+          # The app is still open: its text should grow when the setting changes.
+          xcrun simctl ui "$ID" content_size accessibility-extra-extra-extra-large
+          for i in $(seq 40); do grep -q '"text":5[0-9]' app.log && break; sleep 1; done
+          xcrun simctl io "$ID" screenshot large.png
+          for n in first second large; do sips -Z 900 -s format jpeg -s formatOptions 50 $n.png --out $n.jpg > /dev/null; echo "SHOT $n $(base64 -i $n.jpg | tr -d '\n')"; done
           grep SMOKE app.log || { cat app.log; exit 1; }
+          grep -q '"text":17' app.log && grep -q '"text":5[0-9]' app.log
           grep -q "doesn't exist" app.log && ! grep -q 'SMOKE.*"error"' app.log
       - uses: actions/upload-artifact@v4
         if: always()

@@ -419,6 +419,13 @@ const screens = {
   },
 };
 
+// Follows the text size, also when it is changed while the app is open. #em is as wide as body text is tall.
+const sizes = new ResizeObserver(() => {
+  const css = document.documentElement;
+  css.classList.toggle('large', innerWidth < 15 * $('em').offsetWidth);
+  css.style.setProperty('--nav', $('nav').offsetHeight + 'px'); // what floats above the tab bar needs to know how tall it is
+});
+for (const id of ['em', 'nav', 'main']) sizes.observe($(id));
 const top = html => { $('top').innerHTML = html; };
 function chrome(on) { $('nav').hidden = !on; $('add').hidden = !on || tab !== 'items' || data.people.length < 1; }
 
