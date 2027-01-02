@@ -56,3 +56,8 @@ a.plain{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 textarea{background:var(--fill);color:inherit;border:1px solid var(--line);border-radius:12px;padding:10px}
 .row .open{flex:1;padding-inline:0;text-align:start;overflow-wrap:anywhere}.stop{background:var(--bad);color:var(--bg)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px;gap:8px;margin-top:8px}.line .link{color:var(--soft)}
+.tap{display:flex;gap:12px;align-items:center;width:100%;margin-top:8px;padding:12px 14px;border:2px solid var(--line);border-radius:16px;text-align:start}
+.tap>span:nth-child(2){flex:1;overflow-wrap:anywhere}.tap b,.tap small{display:block}.tap b{font-weight:600}.tap .amt{flex:none;text-align:end;font-variant-numeric:tabular-nums}
+.tap i{flex:none;display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--link);border-radius:50%;font-style:normal;font-weight:700}
+.tap[aria-pressed=true]{border-color:var(--link);background:light-dark(#e9f5f9,#153945)}.tap[aria-pressed=true] i{background:var(--link);color:var(--bg)}

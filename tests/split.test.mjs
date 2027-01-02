@@ -1,7 +1,7 @@
 // Run with: node --test tests/split.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balances, settle, bags, parseAmount, money, rateOf, dustOf, CUR } from '../split.js';
+import { balances, shares, linesOf, settle, bags, parseAmount, money, rateOf, dustOf, CUR } from '../split.js';
 import { missing, pick } from '../rates.js';
 import { TABLE } from '../currencies.js';
 
@@ -20,6 +20,17 @@ test('payer who is not sharing gets it all back', () => {
 test('exact amounts', () => {
   const b = balances([{ amount: 30, cur: 'GBP', payer: 'a', split: { a: 10, b: 20 } }], rates, 'LKR');
   near(b.a, 8000); near(b.b, -8000);
+});
+test('a restaurant bill split by item', () => {
+  const lines = { z: { what: 'Espresso', amount: 7, n: 0, by: { a: true } }, y: { what: 'Brunch', amount: 30, n: 1, by: { a: true, b: true, c: true } }, x: { what: 'Fries', amount: 3, n: 2, by: {} } };
+  const e = { amount: 48, cur: 'USD', payer: 'a', among: ['a', 'b', 'c'], lines };
+  // Before tax and tip: a had 7 + 10 + 1 = 18, the others 10 + 1 = 11. The other 8 on top of 40 makes everything a fifth more.
+  const s = shares(e);
+  near(s.a, 21.6); near(s.b, 13.2); near(s.c, 13.2);
+  assert.deepEqual(linesOf(e).map(l => l.what), ['Espresso', 'Brunch', 'Fries']);
+  // A tap on an item that another phone removed leaves a line with no price.
+  near(shares({ ...e, lines: { ...lines, w: { by: { c: true } } } }).c, 13.2);
+  const d = shares({ ...e, amount: 20 }); near(d.a + d.b + d.c, 20); near(d.a, 9);
 });
 test('recording a payment clears the debt', () => {
   const it = [{ amount: 100, cur: 'USD', payer: 'a', among: ['a', 'b', 'c'] }];

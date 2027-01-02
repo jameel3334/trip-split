@@ -47,6 +47,8 @@ async function openShared(id, on) {
   // These promises only finish once the server answers, so never wait for them: offline, that could be hours.
   return {
     put: (col, key, data) => { fs.setDoc(at(col, key), data).catch(on.error); },
+    // Says whether someone had one item on a bill, touching nothing else, so friends can all tap at once.
+    claim: (key, line, who, had) => { fs.updateDoc(at('items', key), { [`lines.${line}.by.${who}`]: had ? true : fs.deleteField() }).catch(on.error); },
     // Adds to the trip's rates without touching what another phone is saving.
     mergeRates: rates => { fs.setDoc(root, { rates }, { merge: true }).catch(on.error); },
     del: (col, key) => { fs.deleteDoc(at(col, key)).catch(on.error); },
@@ -70,6 +72,7 @@ function openLocal(id, on) {
   queueMicrotask(tell);
   return {
     put: (col, k, v) => change(d => { col === 'trip' ? d.trip = v : d[col][k] = v; }),
+    claim: (k, line, who, had) => change(d => { const l = d.items[k]?.lines?.[line]; if (!l) return; l.by ||= {}; if (had) l.by[who] = true; else delete l.by[who]; }),
     mergeRates: r => change(d => { d.trip.rates = { ...d.trip.rates, ...r, days: Object.entries(r.days || {}).reduce((all, [day, v]) => ({ ...all, [day]: { ...all[day], ...v } }), d.trip.rates.days || {}) }; }),
     del: (col, k) => change(d => { delete d[col][k]; }),
     deleteTrip: async () => localStorage.removeItem(key),

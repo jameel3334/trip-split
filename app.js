@@ -1,4 +1,4 @@
-import { CUR, homeOf, baseOf, unit, rateOf, money, parseAmount, shares, balances, settle, bags, kindOf, isCash, dustOf } from './split.js';
+import { CUR, homeOf, baseOf, unit, rateOf, money, parseAmount, shares, linesOf, sumOf, MAX_LINES, balances, settle, bags, kindOf, isCash, dustOf } from './split.js';
 import { shared, newId, openTrip } from './store.js';
 import { fetchRates, newestRates, missing } from './rates.js';
 import { canScan, scan } from './scan.js';
@@ -96,7 +96,9 @@ function note(text) { $('note').textContent = text; $('note').hidden = !text; }
 
 // ---------- sheets ----------
 const sheet = $('sheet');
+let refresh; // redraws a sheet that shows live data, when that data changes
 function openSheet(title, body, submit) {
+  refresh = null;
   sheet.innerHTML = `<form novalidate><div class="head"><h2>${esc(title)}</h2><button type="button" class="link" data-close>Cancel</button></div>${body}</form>`;
   const form = sheet.querySelector('form');
   form.querySelector('[data-close]').onclick = () => sheet.close();
@@ -120,11 +122,14 @@ function bagNote(form, id, old) {
 }
 const putItem = (id, item) => { lockToday(item); store.put('items', id, item); buzz(); };
 
+// Everyone an expense touches. On a bill split by item that includes people who were there but haven't picked anything.
+const involved = i => [...new Set([...(i.lines ? i.among : []), ...Object.keys(shares(i))])];
+
 function itemSheet(old) {
-  const ps = people(), exact = !!old?.split;
+  const ps = people();
   const cur = old?.cur || mem.get('cur:' + tripId) || home();
   const payer = old?.payer || me()?.id || ps[0].id;
-  const on = old ? Object.keys(shares(old)) : ps.map(p => p.id);
+  const on = old ? involved(old) : ps.map(p => p.id);
   // Keep anyone on this expense who has since been removed, so editing doesn't change who shares it.
   const ids = [...new Set([...ps.map(p => p.id), payer, ...on])];
   const form = openSheet(old ? 'Edit expense' : 'Add expense', `
@@ -134,20 +139,28 @@ function itemSheet(old) {
     <label for="what">What for?</label><input id="what" maxlength="80" autocomplete="off" placeholder="Dinner" value="${esc(old?.what)}">
     <fieldset><legend>Who paid?</legend><div class="chips">${ids.map(i => `<label><input type="radio" name="payer" value="${esc(i)}"${i === payer ? ' checked' : ''}><span>${esc(name(i))}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Paid with?</legend>${chips('how', HOW, (old ? isCash(old) : mem.get('how') === 'cash') ? 'cash' : 'other')}</fieldset><p class="soft" id="bagNote"></p>
-    <fieldset><legend>Who shares it?</legend><div class="chips">${ids.map(i => `<label><input type="checkbox" name="among" value="${esc(i)}"${on.includes(i) ? ' checked' : ''}><span>${esc(name(i))}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend id="sharers">Who shares it?</legend><div class="chips">${ids.map(i => `<label><input type="checkbox" name="among" value="${esc(i)}"${on.includes(i) ? ' checked' : ''}><span>${esc(name(i))}</span></label>`).join('')}</div></fieldset>
+    <fieldset><legend>How to split it?</legend>${chips('way', [['equal', 'Equally'], ['items', 'By item'], ['exact', 'Exact amounts']], old?.lines ? 'items' : old?.split ? 'exact' : 'equal')}</fieldset>
     <p class="soft" id="each"></p>
-    <button type="button" class="link" id="mode"></button>
     <div id="exact"></div>
     <label for="date">When?</label><input id="date" type="date" value="${esc(old?.date || today())}">
     <p class="err" role="alert"></p>
-    <button class="main">${old ? 'Save changes' : 'Add expense'}</button>
+    <button class="main" id="save"></button>
     ${old ? '<button type="button" class="link danger wide" id="del">Delete expense</button>' : ''}`, f => {
     const amount = parseAmount(f.amount.value), among = picked(), what = f.what.value.trim();
     if (!(amount > 0)) { f.amount.focus(); return fail(f, 'Enter an amount, such as 45.'); }
     if (!among.length) return fail(f, 'Pick at least one person to share it.');
     if (!what) { f.what.focus(); return fail(f, 'Say what it was for.'); }
     const item = { kind: f.how.value === 'cash' ? 'spend-cash' : 'spend', what, amount, cur: f.cur.value, payer: f.payer.value, date: f.date.value || today(), at: old?.at || Date.now() };
-    if (byAmount) {
+    if (way() === 'items') {
+      const used = lines.filter(l => l.what.trim() || l.amount.trim()), bad = used.find(l => !(parseAmount(l.amount) > 0));
+      if (!used.length) return fail(f, 'Add at least one item from the bill.');
+      if (bad) { lineInput(bad.id, 'amount').focus(); return fail(f, `Enter a price for ${bad.what.trim() || 'each item'}.`); }
+      // Friends may have picked items while this was open, so take who had what from the latest copy.
+      const now = data.items.find(i => i.id === old?.id)?.lines || old?.lines || {};
+      item.among = among;
+      item.lines = Object.fromEntries(used.map((l, n) => [l.id, { what: l.what.trim() || `Item ${n + 1}`, amount: parseAmount(l.amount), n, by: Object.fromEntries(Object.keys(now[l.id]?.by || {}).filter(i => among.includes(i)).map(i => [i, true])) }]));
+    } else if (way() === 'exact') {
       const vals = among.map(i => [i, parts[i]?.trim() ? parseAmount(parts[i]) : 0]);
       if (vals.some(([, v]) => Number.isNaN(v))) return fail(f, "One of the amounts isn't a number.");
       if (Math.abs(left()) > tol()) return fail(f, 'The amounts need to add up to the total.');
@@ -155,11 +168,20 @@ function itemSheet(old) {
       item.split = Object.fromEntries(got.map(([i, v]) => [i, v * amount / sum]));
     } else item.among = among;
     mem.set('cur:' + tripId, item.cur); mem.set('how', f.how.value);
-    putItem(old?.id || newId(16), item);
+    const id = old?.id || newId(16);
+    putItem(id, item);
+    if (item.lines) { billSheet({ ...item, id }); return false; }
     toast(old ? 'Changes saved' : `Added ${money(amount, item.cur)} for ${what}`);
   });
-  let byAmount = exact;
-  const parts = exact ? Object.fromEntries(Object.entries(old.split).map(([i, v]) => [i, String(+v.toFixed(3))])) : {};
+  const way = () => form.way.value;
+  const newLine = (what = '', amount = '') => ({ id: newId(8), what, amount: String(amount) });
+  let lines = old?.lines ? linesOf(old).map(l => ({ id: l.id, what: l.what, amount: String(+l.amount.toFixed(3)) })) : [];
+  const lineSum = () => lines.reduce((s, l) => s + (parseAmount(l.amount) || 0), 0);
+  const lineInput = (id, key) => form.querySelector(`[data-line="${id}"][data-key=${key}]`);
+  // Until someone types a total, it follows the items.
+  let follow = old ? Math.abs(lineSum() - old.amount) < 0.001 : true;
+  const addUp = () => { if (follow && way() === 'items') form.amount.value = +lineSum().toFixed(3) || ''; };
+  const parts = old?.split ? Object.fromEntries(Object.entries(old.split).map(([i, v]) => [i, String(+v.toFixed(3))])) : {};
   const picked = () => [...form.querySelectorAll('[name=among]:checked')].map(x => x.value);
   const tol = () => 0.6 * 10 ** -Math.max(CUR[form.cur.value].dec, 2) * Math.max(1, picked().length);
   const left = () => (parseAmount(form.amount.value) || 0) - picked().reduce((s, i) => s + (parseAmount(parts[i]) || 0), 0);
@@ -168,16 +190,35 @@ function itemSheet(old) {
     const other = c !== own ? own : c !== home() ? home() : base();
     $('bagNote').textContent = form.how.value === 'cash' ? bagNote(form, form.payer.value, old) : '';
     $('about').textContent = a > 0 && other !== c ? `About ${money(convert(a, c, other, form.date.value), other)}` : '';
-    if (byAmount) { const l = left(); $('each').textContent = !(a > 0) ? 'Enter the total first.' : Math.abs(l) <= tol() ? 'Adds up to the total.' : l > 0 ? `${money(l, c)} left to share out` : `${money(-l, c)} too much`; }
+    if (way() === 'items') {
+      const s = lineSum(), d = (a || 0) - s, near = Math.abs(d) < 0.6 * 10 ** -CUR[c].dec;
+      $('each').textContent = !(s > 0) ? 'Good for restaurants and cafés. Add what is on the bill, then everyone taps what they had.'
+        : `Items come to ${money(s, c)}.` + (!(a > 0) || near ? ' If the bill has tax or a tip, change the total at the top to what was paid.' : d > 0 ? ` The other ${money(d, c)} is tax, service and tip, shared in proportion to what each person had.` : ` That is ${money(-d, c)} more than the total, so it counts as a discount for everyone.`);
+    } else if (way() === 'exact') { const l = left(); $('each').textContent = !(a > 0) ? 'Enter the total first.' : Math.abs(l) <= tol() ? 'Adds up to the total.' : l > 0 ? `${money(l, c)} left to share out` : `${money(-l, c)} too much`; }
     else $('each').textContent = a > 0 && n ? `${money(a / n, c)} each, split equally` : '';
   };
   const draw = () => {
-    $('mode').textContent = byAmount ? 'Split equally instead' : 'Enter exact amounts instead';
-    $('exact').innerHTML = byAmount ? picked().map((i, k) => `<div class="exact"><label for="part${k}">${esc(name(i))}</label><input id="part${k}" data-i="${esc(i)}" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(parts[i])}"></div>`).join('') : '';
+    const items = way() === 'items';
+    if (items && !lines.length) lines = [newLine(), newLine()];
+    $('sharers').textContent = items ? 'Who was there?' : 'Who shares it?';
+    $('save').textContent = items ? 'Save and pick who had what' : old ? 'Save changes' : 'Add expense';
+    $('exact').innerHTML = items ? lines.map((l, k) => `<div class="line"><input data-line="${l.id}" data-key="what" aria-label="Item ${k + 1}" maxlength="60" autocomplete="off" placeholder="Item ${k + 1}" value="${esc(l.what)}"><input data-line="${l.id}" data-key="amount" aria-label="Price of item ${k + 1}" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(l.amount)}"><button type="button" class="link" data-drop="${l.id}" aria-label="Remove item ${k + 1}">✕</button></div>`).join('') + (lines.length < MAX_LINES ? '<button type="button" class="plain wide" id="more">Add another item</button>' : '')
+      : way() === 'exact' ? picked().map((i, k) => `<div class="exact"><label for="part${k}">${esc(name(i))}</label><input id="part${k}" data-i="${esc(i)}" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(parts[i])}"></div>`).join('') : '';
     words();
   };
-  form.oninput = e => { if (e.target.dataset.i) parts[e.target.dataset.i] = e.target.value; if (e.target.name === 'among') draw(); else words(); };
-  $('mode').onclick = () => { byAmount = !byAmount; draw(); };
+  form.oninput = e => {
+    const t = e.target, d = t.dataset;
+    if (d.i) parts[d.i] = t.value;
+    if (d.line) { lines.find(l => l.id === d.line)[d.key] = t.value; if (d.key === 'amount') addUp(); }
+    if (t.id === 'amount') follow = !t.value.trim();
+    if (t.name === 'among' || t.name === 'way') { addUp(); draw(); } else words();
+  };
+  $('exact').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'more') { const l = newLine(); lines.push(l); draw(); lineInput(l.id, 'what').focus(); }
+    else { lines = lines.filter(l => l.id !== b.dataset.drop); addUp(); draw(); $('more')?.focus(); }
+  };
   if (old) $('del').onclick = () => { sheet.close(); removeItem(old); };
   if (canScan) {
     const before = $('scanNote').textContent;
@@ -197,8 +238,13 @@ function itemSheet(old) {
           form.amount.value = r.amount; form.cur.value = r.cur;
           if (r.what) form.what.value = r.what;
           if (r.date) form.date.value = r.date;
+          // A restaurant receipt comes with its items. Leave any that were already typed in.
+          if (r.items.length && !lines.some(l => l.what.trim() || l.amount.trim())) {
+            lines = r.items.map(i => newLine(i.what, i.amount));
+            form.way.value = 'items';
+          }
+          follow = false; draw();
           say.textContent = r.date ? 'Filled in from your receipt. Check the amount and date before you save.' : "Filled in from your receipt, but the date wasn't clear. Check the amount and set the date.";
-          words();
         }
       } catch (e) {
         console.error(e);
@@ -208,6 +254,48 @@ function itemSheet(old) {
   }
   draw();
   if (!old && matchMedia('(pointer:fine)').matches) form.amount.focus();
+}
+
+// A restaurant bill, where each person taps what they had. Every tap is saved, so friends can do it together on their own phones.
+function billSheet(it) {
+  let who = me().id, seen = false;
+  const form = openSheet(it.what, `<p class="soft" id="paid"></p>
+    <fieldset><legend>Tap what each person had</legend><div id="whoHad"></div></fieldset>
+    <div id="lines"></div><h2>Who pays what</h2><div id="totals"></div>
+    <button class="main">Done</button><button type="button" class="link wide" id="edit">Edit bill</button>`, () => { });
+  form.querySelector('[data-close]').textContent = 'Close';
+  const you = i => i === me()?.id ? 'You' : name(i);
+  const draw = () => {
+    const ls = linesOf(it), sum = sumOf(ls), extra = it.amount - sum, s = shares(it), m = v => money(v, it.cur);
+    const ids = [...new Set([me().id, ...involved(it)])];
+    if (!ids.includes(who)) who = me().id;
+    form.querySelector('h2').textContent = it.what;
+    $('paid').textContent = `${name(it.payer)} paid ${m(it.amount)}${Math.abs(extra) < 0.6 * 10 ** -CUR[it.cur].dec ? '' : extra > 0 ? `, including ${m(extra)} tax, service and tip` : `, after a ${m(-extra)} discount`}.`;
+    $('whoHad').innerHTML = chips('who', ids.map(i => [i, you(i)]), who);
+    // Keep the buttons themselves, so a friend's tap arriving while a finger is down doesn't swallow this one.
+    const box = $('lines');
+    if ([...box.children].map(b => b.dataset.tap).join() !== ls.map(l => l.id).join()) box.innerHTML = ls.map(l => `<button type="button" class="tap" data-tap="${esc(l.id)}"></button>`).join('');
+    ls.forEach((l, k) => {
+      const on = l.by.includes(who), n = l.by.length, names = [...l.by].sort((a, b) => (b === me().id) - (a === me().id)).map(you).join(', ');
+      const says = !n ? it.among.length > 1 ? `Not picked yet, so all ${it.among.length} share it` : 'Not picked yet' : n > 1 ? `Shared by ${names}` : l.by[0] === me().id ? 'Just you' : `${names} had this`;
+      box.children[k].setAttribute('aria-pressed', on);
+      box.children[k].innerHTML = `<i aria-hidden="true">${on ? '✓' : ''}</i><span><b>${esc(l.what)}</b><small>${esc(says)}</small></span><span class="amt"><b>${esc(m(on ? l.amount / n : l.amount))}</b>${on && n > 1 ? `<small>of ${esc(m(l.amount))}</small>` : ''}</span>`;
+    });
+    $('totals').innerHTML = ids.filter(i => s[i] > 0).map(i => `<div class="row"><span><b>${esc(you(i))}</b></span><span class="amt"><b>${esc(m(s[i]))}</b>${person(i) && person(i).cur !== it.cur ? `<small>${esc(itemOwn(s[i], it, person(i)))}</small>` : ''}</span></div>`).join('');
+  };
+  $('whoHad').onchange = e => { who = e.target.value; draw(); form.querySelector('[name=who]:checked').focus({ preventScroll: true }); };
+  $('lines').onclick = e => {
+    const b = e.target.closest('[data-tap]');
+    if (b) { store.claim(it.id, b.dataset.tap, who, b.getAttribute('aria-pressed') !== 'true'); buzz(); }
+  };
+  $('edit').onclick = () => itemSheet(it);
+  refresh = () => {
+    if (!form.isConnected || !sheet.open) return refresh = null;
+    const now = data.items.find(i => i.id === it.id);
+    if (now?.lines && me()) { it = now; seen = true; return draw(); }
+    if (seen) { sheet.close(); toast(now ? 'This expense is no longer split by item.' : 'This expense was deleted.'); }
+  };
+  draw();
 }
 
 function removeItem(it) {
@@ -266,7 +354,7 @@ function bagSheet(who, old) {
 // Past expenses this person could be added to: equal splits they aren't on yet. Exact amounts were agreed by hand, so leave those.
 function pastFor(id, which) {
   const others = data.people.filter(x => x.id !== id);
-  return data.items.filter(i => kindOf(i) === 'spend' && !i.split && !i.among.includes(id) && (which === 'all' || which === 'everyone' && others.every(x => i.among.includes(x.id))));
+  return data.items.filter(i => kindOf(i) === 'spend' && !i.split && !i.lines && !i.among.includes(id) && (which === 'all' || which === 'everyone' && others.every(x => i.among.includes(x.id))));
 }
 function addToPast(id, who, which) {
   const old = pastFor(id, which);
@@ -276,10 +364,10 @@ function addToPast(id, who, which) {
 }
 
 function personSheet(p, done) {
-  const past = pastFor(p?.id, 'all').length, exact = data.items.filter(i => i.split && !(p?.id in i.split)).length;
+  const past = pastFor(p?.id, 'all').length, exact = data.items.filter(i => (i.split || i.lines) && !involved(i).includes(p?.id)).length;
   // Only someone adding a friend starts on "all", so nobody changes old expenses just by joining or by fixing a name.
   const start = p || done ? 'none' : 'all';
-  const used = p && data.items.some(i => i.payer === p.id || p.id in shares(i));
+  const used = p && data.items.some(i => i.payer === p.id || involved(i).includes(p.id));
   const f = openSheet(p ? 'Edit person' : 'Add a friend', `
     <label for="pname">Name</label><input id="pname" maxlength="40" autocomplete="off" value="${esc(p?.name)}">
     <label for="pcur">Their currency</label><select id="pcur">${curNames(p?.cur || me()?.cur || base())}</select>
@@ -298,7 +386,7 @@ function personSheet(p, done) {
     const say = () => {
       const n = pastFor(p?.id, f.past.value).length;
       f.querySelector('#pastNote').textContent = f.past.value === 'none' ? 'Past expenses stay as they are.'
-        : `${n ? `${n} expense${n > 1 ? 's' : ''} will be split again, and everyone's balance updates.` : 'No past expenses match.'}${exact ? ` ${exact} split by exact amounts will stay as ${exact > 1 ? 'they are' : 'it is'}.` : ''}`;
+        : `${n ? `${n} expense${n > 1 ? 's' : ''} will be split again, and everyone's balance updates.` : 'No past expenses match.'}${exact ? ` ${exact} split by item or exact amounts will stay as ${exact > 1 ? 'they are' : 'it is'}.` : ''}`;
     };
     f.addEventListener('change', say); say();
   }
@@ -387,8 +475,8 @@ const screens = {
       const head = i.date !== day ? `<h3>${esc(dayName(day = i.date))}</h3>` : '';
       if (kindOf(i) === 'lend') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} lent ${esc(name(i.among[0]))}</b><small>Loan${isCash(i) ? ', from cash bag' : ''}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b></span></button>`;
       if (kindOf(i) === 'pay') return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(name(i.payer))} paid ${esc(name(i.among[0]))}</b><small>Payment${isCash(i) ? ', from cash bag' : ''}</small></span><span class="amt">${esc(itemOwn(i.amount, i, person(i.payer)))}</span></button>`;
-      const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length;
-      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid${isCash(i) ? ' cash' : ''}, shared by ${n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(itemOwn(part, i, me()))}` : 'Not yours'}</small></span></button>`;
+      const s = shares(i), part = s[mine] || 0, n = Object.keys(s).length, free = linesOf(i).filter(l => !l.by.length).length;
+      return head + `<button class="row" data-item="${esc(i.id)}"><span><b>${esc(i.what)}</b><small>${esc(name(i.payer))} paid${isCash(i) ? ' cash' : ''}, ${i.lines ? `split by item${free ? `, ${free} not picked yet` : ''}` : 'shared by ' + (n === data.people.length && n > 2 ? 'everyone' : n === 1 ? esc(name(Object.keys(s)[0])) : n)}</small></span><span class="amt"><b>${esc(money(i.amount, i.cur))}</b><small>${part ? `Your share ${esc(itemOwn(part, i, me()))}` : 'Not yours'}</small></span></button>`;
     }).join('');
   },
   settle() {
@@ -543,7 +631,7 @@ $('main').addEventListener('click', e => {
   else if (d.me) { mem.set('me:' + tripId, d.me); naming = false; render(); }
   else if (d.bagof) bagSheet(d.bagof);
   else if (d.person) personSheet(person(d.person));
-  else if (d.item) { const i = data.items.find(x => x.id === d.item); ({ pay: paySheet, lend: lendSheet, bag: x => bagSheet(x.payer, x) }[kindOf(i)] || itemSheet)(i); }
+  else if (d.item) { const i = data.items.find(x => x.id === d.item); ({ pay: paySheet, lend: lendSheet, bag: x => bagSheet(x.payer, x) }[kindOf(i)] || (i.lines ? billSheet : itemSheet))(i); }
   else if (d.pay) {
     const p = payments()[d.pay], id = newId(16), cash = 'bag' in d;
     if (!p) return;
@@ -589,6 +677,7 @@ async function go(id, first = 'items') {
         else if (!d.pending) note(navigator.onLine ? '' : "You're offline. Changes will sync later.");
         else waiting = setTimeout(() => note("Saved on this phone. It'll sync when you're online."), navigator.onLine ? 3000 : 0);
         render();
+        refresh?.();
         updateRates();
       },
       error(e) { console.error(e); toast(e.code === 'permission-denied' ? "The database refused that change. Check the rules in Firebase." : "That couldn't be saved. Try again."); },
