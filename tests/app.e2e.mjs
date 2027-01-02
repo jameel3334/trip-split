@@ -1,4 +1,5 @@
 // Drives the real app in a browser against the Firestore emulator. Needs Playwright and Java:
+// Set ONLY to part of a test's name to run just that one.
 //   npx firebase-tools emulators:exec --only firestore --project trip-split-b4904 "node tests/app.e2e.mjs"
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -137,6 +138,44 @@ const tests = {
     await tab(a, 'group'); await a.click('[data-do=switchMe]'); await a.click('[data-me] >> text=Ana'); await says('pay everyone back'); await a.setViewportSize({ width: 320, height: 640 }); await shot(a, 'kitty-sorry');
     return [a];
   },
+  async 'people tap what they had on a restaurant bill, each on their own phone'() {
+    const a = await phone(), b = await phone();
+    await a.goto(site); await start(a, 'New York', 'USD', 'Ana', 'USD');
+    await b.goto(a.url()); await b.click('[data-do=joinNew]'); await b.fill('#pname', 'Ben'); await b.selectOption('#pcur', 'USD'); await b.click('#sheet .main');
+    await tab(a, 'group'); await see(a, 'Ben'); await tab(a, 'items'); await a.click('#add');
+    await a.fill('#what', 'Brunch'); await a.click('[name=way][value=items]');
+    const put = async (k, what, price) => { await a.locator('[data-key=what]').nth(k).fill(what); await a.locator('[data-key=amount]').nth(k).fill(price); };
+    await put(0, 'Espresso', '10'); await put(1, 'Pancakes', '30'); await a.click('#more'); await put(2, 'Fries', '');
+    await a.click('#save'); await see(a, 'Enter a price for Fries.'); await put(2, 'Fries', '20');
+    assert.equal(await a.inputValue('#amount'), '60');
+    await a.fill('#amount', '72'); await see(a, 'The other US$12.00 is tax, service and tip'); await shot(a, 'bill-form');
+    await a.click('#save'); await see(a, 'Tap what each person had');
+    await b.locator('.row', { hasText: '3 not picked yet' }).click();
+    // Both phones tap at the same moment, on the same item too.
+    const taps = async (p, ...list) => { for (const t of list) await p.click(`[data-tap] >> text=${t}`); };
+    await Promise.all([taps(a, 'Pancakes', 'Espresso'), taps(b, 'Pancakes', 'Fries')]);
+    await shot(a, 'bill-tapped');
+    for (const p of [a, b]) { await see(p, 'Shared by'); await p.locator('#totals .row', { hasText: 'US$30.00' }).waitFor(); await p.locator('#totals .row', { hasText: 'US$42.00' }).waitFor(); }
+    await shot(a, 'bill');
+    // Ana changes the bill, which keeps what was picked; then picks for Ben on her own phone.
+    await a.click('#edit'); await a.locator('[data-drop]').nth(0).click(); await a.fill('#amount', '60'); await a.click('#save');
+    await b.locator('#totals .row', { hasText: 'US$42.00' }).waitFor();
+    await a.locator('#whoHad label', { hasText: 'Ben' }).locator('input').click(); await a.click('[data-tap] >> text=Fries'); await b.locator('.tap', { hasText: 'Not picked yet' }).waitFor();
+    await b.click('#sheet .main'); await see(b, 'split by item, 1 not picked yet'); await shot(b, 'bill-list');
+    await see(b, 'US$30.00');
+    await b.locator('.row', { hasText: 'Brunch' }).click(); await see(b, 'Tap what each person had');
+    await a.click('#edit'); await a.click('#del'); await see(b, 'This expense was deleted.');
+    return [a, b];
+  },
+  async 'a scanned restaurant receipt fills in its items'() {
+    const a = await phone();
+    await a.route('**/scan.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const canScan = true; export const scan = async () => ({ amount: 33, cur: 'EUR', what: 'Lunch', date: '', items: [{ what: 'Soup', amount: 10 }, { what: 'Pasta', amount: 20 }] });` }));
+    await a.goto(site); await start(a, 'Bologna', 'EUR', 'Ana', 'EUR'); await tab(a, 'items'); await a.click('#add');
+    await a.setInputFiles('#photo', { name: 'r.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+    await see(a, 'The other €3.00 is tax'); await a.click('#save'); await a.click('[data-tap] >> text=Soup'); await see(a, 'Just you');
+    await a.click('#edit'); await a.click('[name=way][value=equal]'); await a.click('#save'); await see(a, 'Changes saved'); await see(a, 'shared by Ana');
+    return [a];
+  },
   async 'a receipt photo is only sent after the person agrees'() {
     const a = await phone(); await a.goto(site); await start(a, 'Rome', 'EUR', 'Ana', 'EUR'); await tab(a, 'items'); await a.click('#add');
     await a.click('#scan'); await see(a, 'Agree and choose a photo'); await shot(a, 'consent');
@@ -173,7 +212,9 @@ const tests = {
     await a.goto(site); await fits('start');
     await start(a, 'Chiang Mai', 'THB', 'Ana', 'LKR'); await fits('group');
     await a.click('[data-do=addPerson]'); await a.fill('#pname', 'Bartholomew'); await fits('person'); await a.click('#sheet .main');
-    await tab(a, 'items'); await a.click('#add'); await a.fill('#amount', '128000'); await a.fill('#what', 'Night market'); await a.click('#mode'); await fits('expense'); await a.click('#mode'); await a.click('#sheet .main');
+    await tab(a, 'items'); await a.click('#add'); await a.fill('#amount', '128000'); await a.fill('#what', 'Night market'); await a.click('[name=way][value=exact]'); await fits('expense'); await a.click('[name=way][value=equal]'); await a.click('#sheet .main');
+    await a.click('#add'); await a.fill('#what', 'Brunch'); await a.click('[name=way][value=items]'); await a.locator('[data-key=what]').nth(0).fill('Mango sticky rice'); await a.locator('[data-key=amount]').nth(0).fill('128000'); await a.locator('.line').nth(1).scrollIntoViewIfNeeded(); await fits('bill-form');
+    await a.fill('#amount', '140000'); await a.click('#save'); await a.click('[data-tap]'); await see(a, 'Just you'); await see(a, 'Mango sticky rice'); await a.locator('.tap').evaluate(e => e.scrollIntoView()); await fits('bill'); await a.click('#sheet .main');
     await see(a, 'Night market'); await fits('items');
     const [add, nav] = [await a.locator('#add').boundingBox(), await a.locator('nav').boundingBox()];
     assert.ok(add.y + add.height <= nav.y, 'the button covers the tabs');
@@ -183,7 +224,7 @@ const tests = {
   },
 };
 let bad = 0;
-await Promise.all(Object.entries(tests).map(async ([name, f]) => {
+await Promise.all(Object.entries(tests).filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY)).map(async ([name, f]) => {
   try { for (const p of await f()) assert.deepEqual(p.errors, []); console.log('ok', name); } catch (e) { bad++; console.log('FAILED', name, '\n', e.message); }
 }));
 await browser.close(); server.close();

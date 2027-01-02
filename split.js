@@ -37,10 +37,29 @@ export function parseAmount(text) {
   return /^(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
 }
 
+// The items on a restaurant bill, in order, each with the people who had it in `by`. They are stored as a map, so two phones
+// can each tap an item without undoing the other. A line without a price is what is left when one phone taps an item that
+// another has just removed, so skip it.
+export const linesOf = e => Object.entries(e.lines || {}).filter(([, l]) => l.amount > 0)
+  .map(([id, l]) => ({ id, what: l.what || 'Item', amount: l.amount, n: l.n || 0, by: Object.keys(l.by || {}).sort() }))
+  .sort((a, b) => a.n - b.n || a.id.localeCompare(b.id));
+export const MAX_LINES = 80; // the database rules allow a few more
+export const sumOf = lines => lines.reduce((s, l) => s + l.amount, 0);
+
+// A bill split by item is shared by who had what. An item nobody has picked is shared by everyone in `among`. Tax, service
+// and tip (whatever the total has beyond the items), or a discount, are spread in proportion to what each person had.
 // Who owes how much of one expense, in the expense's own currency.
 export function shares(e) {
   if (e.split) return { ...e.split };
-  const ids = e.among || [];
+  const ids = e.among || [], ls = linesOf(e), sum = sumOf(ls);
+  if (sum > 0) {
+    const s = {};
+    for (const l of ls) {
+      const who = l.by.length ? l.by : ids;
+      for (const id of who) s[id] = (s[id] || 0) + l.amount / who.length * e.amount / sum;
+    }
+    return s;
+  }
   return Object.fromEntries(ids.map(id => [id, e.amount / ids.length]));
 }
 

@@ -62,6 +62,7 @@ a.plain{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;
 #em{position:absolute;width:1rem;visibility:hidden}
 .large .row{flex-wrap:wrap;gap:2px 12px}.large .row>span:first-child,.large .row .open{flex-basis:100%}.large .row .amt{flex:0 1 100%;max-width:100%;text-align:start;overflow-wrap:anywhere}
 .large .two,.large .exact{grid-template-columns:minmax(0,1fr)}.large .head{flex-wrap:wrap}
+.large .line{grid-template-columns:minmax(0,1fr) auto}.large .line [data-key=what]{grid-column:1/-1}.large .tap{flex-wrap:wrap}.large .tap>span:nth-child(2){flex:1 1 60%}.large .tap i{width:1.4em;height:1.4em}.large .tap .amt{flex:0 1 100%;max-width:100%;text-align:start;overflow-wrap:anywhere}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 textarea{background:var(--fill);color:inherit;border:1px solid var(--line);border-radius:12px;padding:10px}
 .row .open{flex:1;padding-inline:0;text-align:start;overflow-wrap:anywhere}.stop{background:var(--bad);color:var(--bg)}
@@ -74,3 +75,8 @@ textarea{background:var(--fill);color:inherit;border:1px solid var(--line);borde
 @media(prefers-reduced-motion:no-preference){.breath{transform-origin:70px 122px;animation:breath 3.2s ease-in-out infinite}.fed svg{transform-origin:50% 100%;animation:fed .9s ease-out}}
 @keyframes breath{50%{transform:scale(1.02,1.012)}}
 @keyframes fed{0%{transform:scale(.8,1.05)}25%{transform:translateY(-14px) scale(1.05,1.1)}50%{transform:scale(1.14,.9)}75%{transform:translateY(-5px)}}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 104px 44px;gap:8px;margin-top:8px}.line .link{color:var(--soft)}
+.tap{display:flex;gap:12px;align-items:center;width:100%;margin-top:8px;padding:12px 14px;border:2px solid var(--line);border-radius:16px;text-align:start}
+.tap>span:nth-child(2){flex:1;overflow-wrap:anywhere}.tap b,.tap small{display:block}.tap b{font-weight:600}.tap .amt{flex:none;text-align:end;font-variant-numeric:tabular-nums}
+.tap i{flex:none;display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--link);border-radius:50%;font-style:normal;font-weight:700}
+.tap[aria-pressed=true]{border-color:var(--link);background:light-dark(#e9f5f9,#153945)}.tap[aria-pressed=true] i{background:var(--link);color:var(--bg)}
